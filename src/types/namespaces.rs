@@ -4176,6 +4176,9 @@ pub struct Query {
     /// explicit `rank_by` and `top_k` or `limit`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub offset: Option<u64>,
+    /// Alias of `rank_by`. Only one of the two can be set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub order_by: Option<RankBy>,
     /// How to rank the documents in the namespace.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rank_by: Option<RankBy>,
@@ -4284,6 +4287,12 @@ impl Query {
     /// explicit `rank_by` and `top_k` or `limit`.
     pub fn offset(mut self, offset: u64) -> Self {
         self.offset = Some(offset);
+        self
+    }
+
+    /// Alias of `rank_by`. Only one of the two can be set.
+    pub fn order_by(mut self, order_by: impl Into<RankBy>) -> Self {
+        self.order_by = Some(order_by.into());
         self
     }
 
