@@ -505,6 +505,8 @@ pub(crate) struct ExplainQueryBody {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) offset: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) order_by: Option<RankBy>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) rank_by: Option<RankBy>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) top_k: Option<u64>,
@@ -629,6 +631,12 @@ impl ExplainQueryRequest {
     /// explicit `rank_by` and `top_k` or `limit`.
     pub fn offset(mut self, offset: u64) -> Self {
         self.body.offset = Some(offset);
+        self
+    }
+
+    /// Alias of `rank_by`. Only one of the two can be set.
+    pub fn order_by(mut self, order_by: impl Into<RankBy>) -> Self {
+        self.body.order_by = Some(order_by.into());
         self
     }
 
@@ -1081,6 +1089,8 @@ pub(crate) struct QueryBody {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) offset: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) order_by: Option<RankBy>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) rank_by: Option<RankBy>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) rerank_by: Option<RerankModelParams>,
@@ -1207,6 +1217,12 @@ impl QueryRequest {
     /// explicit `rank_by` and `top_k` or `limit`.
     pub fn offset(mut self, offset: u64) -> Self {
         self.body.offset = Some(offset);
+        self
+    }
+
+    /// Alias of `rank_by`. Only one of the two can be set.
+    pub fn order_by(mut self, order_by: impl Into<RankBy>) -> Self {
+        self.body.order_by = Some(order_by.into());
         self
     }
 

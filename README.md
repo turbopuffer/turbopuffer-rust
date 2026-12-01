@@ -89,7 +89,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .namespace("example")
         .query()
         .filters(Filter::eq("attr", "value"))
-        .rank_by(RankBy::ann("attr", [0.1, 0.2, 0.3]))
+        .order_by(RankBy::ann("attr", [0.1, 0.2, 0.3]))
         .send()
         .await?;
     println!("{response:?}");
