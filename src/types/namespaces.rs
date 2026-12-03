@@ -855,6 +855,16 @@ pub enum RankBy {
     /// documents higher when they contain more of the query's terms, especially rare ones), or by
     /// combining scores with operators like `Sum`, `Max`, and `Product`.
     Text(Box<RankByText>),
+    /// Rank by BM25 score, highest first. Break equal scores by the specified attributes, then by
+    /// ascending document ID if ID is not already specified. Supported for segment-backed indexes.
+    /// Does not change the returned score.
+    TextWithTieBreak {
+        /// A text ranking expression containing at least one BM25 clause.
+        query: Box<RankByText>,
+        /// Order by multiple attributes. Results are sorted by the first attribute, then by the
+        /// second attribute for ties, and so on.
+        order: Vec<RankByAttribute>,
+    },
     /// Order documents by the value of an attribute, like SQL's `ORDER BY`.
     Attribute(RankByAttribute),
     /// Order by multiple attributes. Results are sorted by the first attribute, then by the second
@@ -890,6 +900,19 @@ impl RankBy {
         Self::SparseKnn {
             attr: attr.into(),
             value: value.into_iter().map(|(k, v)| (k.into(), v)).collect(),
+        }
+    }
+
+    /// Rank by BM25 score, highest first. Break equal scores by the specified attributes, then by
+    /// ascending document ID if ID is not already specified. Supported for segment-backed indexes. Does
+    /// not change the returned score.
+    pub fn text_with_tie_break(
+        query: impl Into<RankByText>,
+        order: impl IntoIterator<Item = impl Into<RankByAttribute>>,
+    ) -> Self {
+        Self::TextWithTieBreak {
+            query: Box::new(query.into()),
+            order: order.into_iter().map(Into::into).collect(),
         }
     }
 
@@ -1025,6 +1048,9 @@ impl Serialize for RankBy {
             Self::Knn { attr, value } => (attr, "kNN", value).serialize(serializer),
             Self::SparseKnn { attr, value } => (attr, "SparseKNN", value).serialize(serializer),
             Self::Text(value) => value.serialize(serializer),
+            Self::TextWithTieBreak { query, order } => {
+                ("TieBreak", query, order).serialize(serializer)
+            }
             Self::Attribute(value) => value.serialize(serializer),
             Self::Attributes(value) => value.serialize(serializer),
         }
@@ -1058,6 +1084,13 @@ impl<'de> Deserialize<'de> for RankBy {
         }
         if let Some(value) = decode_element(&value) {
             return Ok(Self::Text(value));
+        }
+        if let Some(elements) = tuple_elements(&value, 3, &[(0, "TieBreak")]) {
+            if let (Some(query), Some(order)) =
+                (decode_element(&elements[1]), decode_element(&elements[2]))
+            {
+                return Ok(Self::TextWithTieBreak { query, order });
+            }
         }
         if let Some(value) = decode_element(&value) {
             return Ok(Self::Attribute(value));
@@ -5359,6 +5392,17 @@ mod tests {
                     Bm25ClauseParams::new(),
                 )),
                 json!(["attr", "BM25", "string", {}]),
+            ),
+            (
+                RankBy::text_with_tie_break(
+                    RankByText::bm25_with_params("attr", "string", Bm25ClauseParams::new()),
+                    [RankByAttribute::new("attr", RankByAttributeOrder::Asc)],
+                ),
+                json!([
+                    "TieBreak",
+                    ["attr", "BM25", "string", {}],
+                    [["attr", "asc"]]
+                ]),
             ),
             (
                 RankBy::attribute("attr", RankByAttributeOrder::Asc),
