@@ -1606,6 +1606,13 @@ pub enum Filter {
         /// The filters to combine.
         filters: Vec<Filter>,
     },
+    /// Matches documents that match at least `n` of the filters.
+    MatchAtLeast {
+        /// The minimum number of filters that must match.
+        min_matches: i64,
+        /// The filters to combine.
+        filters: Vec<Filter>,
+    },
 }
 
 #[allow(deprecated)]
@@ -1905,6 +1912,17 @@ impl Filter {
             filters: filters.into_iter().map(Into::into).collect(),
         }
     }
+
+    /// Matches documents that match at least `n` of the filters.
+    pub fn match_at_least(
+        min_matches: i64,
+        filters: impl IntoIterator<Item = impl Into<Filter>>,
+    ) -> Self {
+        Self::MatchAtLeast {
+            min_matches,
+            filters: filters.into_iter().map(Into::into).collect(),
+        }
+    }
 }
 
 #[allow(deprecated)]
@@ -1965,6 +1983,10 @@ impl Serialize for Filter {
             Self::Not { filter } => ("Not", filter).serialize(serializer),
             Self::And { filters } => ("And", filters).serialize(serializer),
             Self::Or { filters } => ("Or", filters).serialize(serializer),
+            Self::MatchAtLeast {
+                min_matches,
+                filters,
+            } => ("MatchAtLeast", min_matches, filters).serialize(serializer),
         }
     }
 }
@@ -2201,6 +2223,16 @@ impl<'de> Deserialize<'de> for Filter {
         if let Some(elements) = tuple_elements(&value, 2, &[(0, "Or")]) {
             if let Some(filters) = decode_element(&elements[1]) {
                 return Ok(Self::Or { filters });
+            }
+        }
+        if let Some(elements) = tuple_elements(&value, 3, &[(0, "MatchAtLeast")]) {
+            if let (Some(min_matches), Some(filters)) =
+                (decode_element(&elements[1]), decode_element(&elements[2]))
+            {
+                return Ok(Self::MatchAtLeast {
+                    min_matches,
+                    filters,
+                });
             }
         }
         Err(serde::de::Error::custom(format!("invalid Filter: {value}")))
@@ -5610,6 +5642,10 @@ mod tests {
             (
                 Filter::or([Filter::eq("attr", "value")]),
                 json!(["Or", [["attr", "Eq", "value"]]]),
+            ),
+            (
+                Filter::match_at_least(4, [Filter::eq("attr", "value")]),
+                json!(["MatchAtLeast", 4, [["attr", "Eq", "value"]]]),
             ),
         ];
         for (value, expected) in cases {
