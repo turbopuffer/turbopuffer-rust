@@ -4802,6 +4802,71 @@ pub struct QueryResult {
     pub rows: Vec<Row>,
 }
 
+/// The response to a successful read-only optimize request.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct ReadOnlyOptimizeResponse {
+    /// The billing information for a write request.
+    pub billing: WriteBilling,
+    /// `OK` if the namespace is optimized for a read-only workload, or `ACCEPTED` if the
+    /// optimization is in progress.
+    pub status: ReadOnlyOptimizeResponseStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
+/// `OK` if the namespace is optimized for a read-only workload, or `ACCEPTED` if the optimization
+/// is in progress.
+///
+/// Converts from strings with [`From`], mapping values this version of the SDK doesn't know about to
+/// [`ReadOnlyOptimizeResponseStatus::Other`].
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[non_exhaustive]
+pub enum ReadOnlyOptimizeResponseStatus {
+    /// `OK`
+    #[serde(rename = "OK")]
+    Ok,
+    /// `ACCEPTED`
+    #[serde(rename = "ACCEPTED")]
+    Accepted,
+    /// A value not known to this version of the SDK.
+    #[serde(untagged)]
+    Other(String),
+}
+
+impl ReadOnlyOptimizeResponseStatus {
+    /// The value's representation in the API.
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::Ok => "OK",
+            Self::Accepted => "ACCEPTED",
+            Self::Other(value) => value,
+        }
+    }
+}
+
+impl std::fmt::Display for ReadOnlyOptimizeResponseStatus {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl From<&str> for ReadOnlyOptimizeResponseStatus {
+    fn from(value: &str) -> Self {
+        match value {
+            "OK" => Self::Ok,
+            "ACCEPTED" => Self::Accepted,
+            other => Self::Other(other.to_owned()),
+        }
+    }
+}
+
+impl From<String> for ReadOnlyOptimizeResponseStatus {
+    fn from(value: String) -> Self {
+        Self::from(value.as_str())
+    }
+}
+
 /// The response to a successful cache warm request.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
