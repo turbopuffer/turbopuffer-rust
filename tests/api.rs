@@ -303,6 +303,27 @@ async fn namespaces_query() {
 }
 
 #[tokio::test]
+async fn namespaces_read_only_optimize() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v2/namespaces/namespace/read_only_optimize"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"billing":{"billable_logical_bytes_written":3,"query":{"billable_logical_bytes_queried":3,"billable_logical_bytes_returned":4}},"status":"OK","message":"message"})))
+        .mount(&server)
+        .await;
+
+    let result = client(&server)
+        .namespace("namespace")
+        .read_only_optimize()
+        .send()
+        .await;
+    let response = match result {
+        Ok(response) => response,
+        Err(err) => panic!("{err}\nrequests received:\n{}", received(&server).await),
+    };
+    let _ = response;
+}
+
+#[tokio::test]
 async fn namespaces_recall() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
