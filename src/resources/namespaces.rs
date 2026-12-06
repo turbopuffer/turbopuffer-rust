@@ -18,9 +18,9 @@ use crate::types::{
     CopyFromNamespaceParams, DeleteAllResponse, DistanceMetric, Encryption, ExplainQueryResponse,
     Expr, Filter, GroupBy, HintCacheWarmResponse, Id, IncludeAttributes, MultiQueryLimit,
     MultiQueryResult, NamespaceMetadata, NamespaceMetadataPatchPinning, PatchByFilter, Query,
-    QueryConfigConsistency, QueryLimit, QueryResult, RankBy, RecallResponse, RerankBy,
-    RerankModelParams, Row, SchemaResponse, ShardingConfig, StartCopyFromResponse,
-    UpdateSchemaResponse, VectorEncoding, WriteResult,
+    QueryConfigConsistency, QueryLimit, QueryResult, RankBy, ReadOnlyOptimizeResponse,
+    RecallResponse, RerankBy, RerankModelParams, Row, SchemaResponse, ShardingConfig,
+    StartCopyFromResponse, UpdateSchemaResponse, VectorEncoding, WriteResult,
 };
 
 #[allow(unused_imports)]
@@ -133,6 +133,13 @@ impl Namespace {
     /// `POST /v2/namespaces/{namespace}/query`
     pub fn query(&self) -> QueryRequest {
         QueryRequest::new(self.client.clone(), self.namespace.clone())
+    }
+
+    /// Optimize a namespace for a read-only workload.
+    ///
+    /// `POST /v2/namespaces/{namespace}/read_only_optimize`
+    pub fn read_only_optimize(&self) -> ReadOnlyOptimizeRequest {
+        ReadOnlyOptimizeRequest::new(self.client.clone(), self.namespace.clone())
     }
 
     /// Evaluate recall.
@@ -1279,6 +1286,76 @@ impl QueryRequest {
 
 impl IntoFuture for QueryRequest {
     type Output = Result<QueryResult>;
+    type IntoFuture = Pin<Box<dyn Future<Output = Self::Output> + Send>>;
+
+    fn into_future(self) -> Self::IntoFuture {
+        Box::pin(self.send())
+    }
+}
+
+/// A request to [`Namespace::read_only_optimize`](Namespace::read_only_optimize).
+///
+/// Set optional parameters with the builder methods, then send it with [`send`](Self::send) or by
+/// `.await`ing it directly.
+#[derive(Debug, Clone)]
+#[must_use = "a request does nothing until it's sent with `.send()` or awaited"]
+pub struct ReadOnlyOptimizeRequest {
+    client: Client,
+    namespace: String,
+    options: RequestOptions,
+}
+
+impl ReadOnlyOptimizeRequest {
+    pub(crate) fn new(client: Client, namespace: String) -> Self {
+        Self {
+            client,
+            namespace,
+            options: RequestOptions::default(),
+        }
+    }
+
+    /// Overrides the client's timeout for this request.
+    pub fn timeout(mut self, timeout: Duration) -> Self {
+        self.options.timeout = Some(timeout);
+        self
+    }
+
+    /// Overrides the client's maximum number of retries for this request.
+    pub fn max_retries(mut self, max_retries: u32) -> Self {
+        self.options.max_retries = Some(max_retries);
+        self
+    }
+
+    /// Adds a header to this request.
+    pub fn header(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
+        self.options.headers.push((name.into(), value.into()));
+        self
+    }
+
+    fn into_parts(self) -> Result<(Client, ApiRequest)> {
+        let path = format!(
+            "/v2/namespaces/{}/read_only_optimize",
+            encode_path_segment("namespace", &self.namespace)?
+        );
+        let request = ApiRequest::new(Method::POST, path).options(self.options);
+        Ok((self.client, request))
+    }
+
+    /// Sends the request.
+    pub async fn send(self) -> Result<ReadOnlyOptimizeResponse> {
+        let (client, request) = self.into_parts()?;
+        client.execute(request).await
+    }
+
+    /// Sends the request, returning the response's data along with its status, headers, and request ID.
+    pub async fn send_with_response(self) -> Result<ApiResponse<ReadOnlyOptimizeResponse>> {
+        let (client, request) = self.into_parts()?;
+        client.execute_with_response(request).await
+    }
+}
+
+impl IntoFuture for ReadOnlyOptimizeRequest {
+    type Output = Result<ReadOnlyOptimizeResponse>;
     type IntoFuture = Pin<Box<dyn Future<Output = Self::Output> + Send>>;
 
     fn into_future(self) -> Self::IntoFuture {
