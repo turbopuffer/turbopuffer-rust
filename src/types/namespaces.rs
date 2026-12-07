@@ -1606,7 +1606,7 @@ pub enum Filter {
         /// The filters to combine.
         filters: Vec<Filter>,
     },
-    /// Matches documents that match at least `n` of the filters.
+    /// Matches documents that match at least `min_matches` of the filters.
     MatchAtLeast {
         /// The minimum number of filters that must match.
         min_matches: i64,
@@ -1913,7 +1913,7 @@ impl Filter {
         }
     }
 
-    /// Matches documents that match at least `n` of the filters.
+    /// Matches documents that match at least `min_matches` of the filters.
     pub fn match_at_least(
         min_matches: i64,
         filters: impl IntoIterator<Item = impl Into<Filter>>,
