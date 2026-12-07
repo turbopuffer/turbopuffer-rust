@@ -110,6 +110,25 @@ impl ApiRequest {
         self.query.push((name.to_owned(), value));
     }
 
+    /// The headers set on the request and its options, which replace the client's defaults of the same name.
+    /// Ones that aren't valid headers are returned separately, as they were set.
+    fn header_overrides(&self) -> (HeaderMap, Vec<(&str, &str)>) {
+        let mut overrides = HeaderMap::new();
+        let mut invalid = Vec::new();
+        for (name, value) in self.headers.iter().chain(&self.options.headers) {
+            match (
+                HeaderName::try_from(name.as_str()),
+                HeaderValue::try_from(value.as_str()),
+            ) {
+                (Ok(name), Ok(value)) => {
+                    overrides.append(name, value);
+                }
+                _ => invalid.push((name.as_str(), value.as_str())),
+            }
+        }
+        (overrides, invalid)
+    }
+
     /// Forgets when the body was serialized, for a copy of the request that's sent later.
     #[allow(dead_code)]
     pub(crate) fn forget_serialization(&mut self) {
@@ -384,19 +403,11 @@ impl Client {
                 .header("x-stainless-retry-count", attempt.to_string())
                 .header("x-stainless-timeout", timeout.as_secs().to_string());
         }
-        // Request headers replace the client's defaults rather than adding to them, e.g. to change \`accept\`.
-        let mut overrides = HeaderMap::new();
-        for (name, value) in request.headers.iter().chain(&request.options.headers) {
-            match (
-                HeaderName::try_from(name.as_str()),
-                HeaderValue::try_from(value.as_str()),
-            ) {
-                (Ok(name), Ok(value)) => {
-                    overrides.append(name, value);
-                }
-                // Invalid headers are reported as an error when the request is sent.
-                _ => builder = builder.header(name.as_str(), value.as_str()),
-            }
+        // Request headers replace the client's defaults rather than adding to them, e.g. to change `accept`.
+        let (overrides, invalid) = request.header_overrides();
+        for (name, value) in invalid {
+            // Invalid headers are reported as an error when the request is sent.
+            builder = builder.header(name, value);
         }
         builder = builder.headers(overrides);
         if let Some((body, gzipped)) = body {
