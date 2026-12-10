@@ -253,37 +253,39 @@ pub enum AggregateBy {
     Count,
     /// Sum the values of the given attribute.
     Sum {
-        /// The name of the attribute to sum (must be of numeric type).
-        attr: String,
+        /// The name of the attribute to sum (must be of numeric type), or an expression.
+        attr: Box<AggregateExpr>,
     },
     /// The mean of the non-null values of the given attribute, as a float. Integer values are
     /// accumulated in float64 and round once the running sum passes 2^53. Omitted from the response
     /// when every value is null.
     Avg {
-        /// The name of the attribute to average (must be a scalar `int`, `uint`, or `float`).
-        attr: String,
+        /// The name of the attribute to average (must be a scalar `int`, `uint`, or `float`)., or
+        /// an expression.
+        attr: Box<AggregateExpr>,
     },
     /// The smallest non-null value of the given attribute. Omitted from the response when every
     /// value is null.
     Min {
         /// The name of the attribute (must be a scalar type other than `bytes`: `string`, `int`,
-        /// `uint`, `float`, `bool`, `uuid`, or `datetime`).
-        attr: String,
+        /// `uint`, `float`, `bool`, `uuid`, or `datetime`)., or an expression.
+        attr: Box<AggregateExpr>,
     },
     /// The largest non-null value of the given attribute. Omitted from the response when every
     /// value is null.
     Max {
         /// The name of the attribute (must be a scalar type other than `bytes`: `string`, `int`,
-        /// `uint`, `float`, `bool`, `uuid`, or `datetime`).
-        attr: String,
+        /// `uint`, `float`, `bool`, `uuid`, or `datetime`)., or an expression.
+        attr: Box<AggregateExpr>,
     },
     /// An estimate of the value at the given quantile of the non-null values of the given
     /// attribute, as a float. Computed with an exponential histogram of at most 160 buckets and a
     /// maximum scale of 20. The minimum and maximum quantiles are exact. Omitted from the response
     /// when every value is null.
     ApproxPercentile {
-        /// The name of the attribute (must be a scalar `int`, `uint`, or `float`).
-        attr: String,
+        /// The name of the attribute (must be a scalar `int`, `uint`, or `float`)., or an
+        /// expression.
+        attr: Box<AggregateExpr>,
         /// The quantile to estimate, between 0 and 1 (e.g. 0.99 for p99).
         quantile: f64,
     },
@@ -297,36 +299,44 @@ impl AggregateBy {
     }
 
     /// Sum the values of the given attribute.
-    pub fn sum(attr: impl Into<String>) -> Self {
-        Self::Sum { attr: attr.into() }
+    pub fn sum(attr: impl Into<AggregateExpr>) -> Self {
+        Self::Sum {
+            attr: Box::new(attr.into()),
+        }
     }
 
     /// The mean of the non-null values of the given attribute, as a float. Integer values are
     /// accumulated in float64 and round once the running sum passes 2^53. Omitted from the response
     /// when every value is null.
-    pub fn avg(attr: impl Into<String>) -> Self {
-        Self::Avg { attr: attr.into() }
+    pub fn avg(attr: impl Into<AggregateExpr>) -> Self {
+        Self::Avg {
+            attr: Box::new(attr.into()),
+        }
     }
 
     /// The smallest non-null value of the given attribute. Omitted from the response when every value
     /// is null.
-    pub fn min(attr: impl Into<String>) -> Self {
-        Self::Min { attr: attr.into() }
+    pub fn min(attr: impl Into<AggregateExpr>) -> Self {
+        Self::Min {
+            attr: Box::new(attr.into()),
+        }
     }
 
     /// The largest non-null value of the given attribute. Omitted from the response when every value is
     /// null.
-    pub fn max(attr: impl Into<String>) -> Self {
-        Self::Max { attr: attr.into() }
+    pub fn max(attr: impl Into<AggregateExpr>) -> Self {
+        Self::Max {
+            attr: Box::new(attr.into()),
+        }
     }
 
     /// An estimate of the value at the given quantile of the non-null values of the given attribute, as
     /// a float. Computed with an exponential histogram of at most 160 buckets and a maximum scale of
     /// 20. The minimum and maximum quantiles are exact. Omitted from the response when every value is
     /// null.
-    pub fn approx_percentile(attr: impl Into<String>, quantile: f64) -> Self {
+    pub fn approx_percentile(attr: impl Into<AggregateExpr>, quantile: f64) -> Self {
         Self::ApproxPercentile {
-            attr: attr.into(),
+            attr: Box::new(attr.into()),
             quantile,
         }
     }
@@ -391,6 +401,510 @@ impl<'de> Deserialize<'de> for AggregateBy {
 impl From<AggregateBy> for Value {
     fn from(value: AggregateBy) -> Self {
         to_json(value)
+    }
+}
+
+/// An expression evaluated per document in `aggregate_by` and `group_by`: an attribute name, or an
+/// operator applied to other expressions.
+///
+/// Serialized as JSON arrays (tuples) and constructed with the associated functions, e.g.
+/// [`AggregateExpr::attr`].
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub enum AggregateExpr {
+    /// The name of an attribute.
+    Attr(String),
+    /// Truncate a `datetime` to the start of the given UTC unit. Returns a `datetime`.
+    DateTrunc {
+        /// A UTC unit of time for `DateTrunc` and `DatePart`.
+        unit: DateUnit,
+        /// An expression evaluated per document in `aggregate_by` and `group_by`: an attribute
+        /// name, or an operator applied to other expressions.
+        expr: Box<AggregateExpr>,
+    },
+    /// Extract a UTC part of a `datetime` as a `uint`: the second (0-59), minute (0-59), hour
+    /// (0-23) or day of the month (1-31).
+    DatePart {
+        /// A UTC unit of time for `DateTrunc` and `DatePart`.
+        unit: DateUnit,
+        /// An expression evaluated per document in `aggregate_by` and `group_by`: an attribute
+        /// name, or an operator applied to other expressions.
+        expr: Box<AggregateExpr>,
+    },
+    /// Add two numeric expressions of the same type.
+    Add {
+        /// An operand of an arithmetic expression: an expression, or a number that is converted to
+        /// the type of the other operand. At most one operand can be a number.
+        operand: Box<AggregateExprOperand>,
+        /// An operand of an arithmetic expression: an expression, or a number that is converted to
+        /// the type of the other operand. At most one operand can be a number.
+        operand_: Box<AggregateExprOperand>,
+    },
+    /// Subtract the second expression from the first. Subtracting two `datetime` values returns the
+    /// difference in milliseconds as an `int`.
+    Sub {
+        /// An operand of an arithmetic expression: an expression, or a number that is converted to
+        /// the type of the other operand. At most one operand can be a number.
+        operand: Box<AggregateExprOperand>,
+        /// An operand of an arithmetic expression: an expression, or a number that is converted to
+        /// the type of the other operand. At most one operand can be a number.
+        operand_: Box<AggregateExprOperand>,
+    },
+    /// Multiply two numeric expressions of the same type.
+    Mul {
+        /// An operand of an arithmetic expression: an expression, or a number that is converted to
+        /// the type of the other operand. At most one operand can be a number.
+        operand: Box<AggregateExprOperand>,
+        /// An operand of an arithmetic expression: an expression, or a number that is converted to
+        /// the type of the other operand. At most one operand can be a number.
+        operand_: Box<AggregateExprOperand>,
+    },
+    /// Divide the first expression by the second. Integer division truncates toward zero. Dividing
+    /// by zero returns an error.
+    Div {
+        /// An operand of an arithmetic expression: an expression, or a number that is converted to
+        /// the type of the other operand. At most one operand can be a number.
+        operand: Box<AggregateExprOperand>,
+        /// An operand of an arithmetic expression: an expression, or a number that is converted to
+        /// the type of the other operand. At most one operand can be a number.
+        operand_: Box<AggregateExprOperand>,
+    },
+    /// The smaller of two numeric or `datetime` expressions of the same type. Returns null if
+    /// either operand is null.
+    Least {
+        /// An operand of an arithmetic expression: an expression, or a number that is converted to
+        /// the type of the other operand. At most one operand can be a number.
+        operand: Box<AggregateExprOperand>,
+        /// An operand of an arithmetic expression: an expression, or a number that is converted to
+        /// the type of the other operand. At most one operand can be a number.
+        operand_: Box<AggregateExprOperand>,
+    },
+    /// The larger of two numeric or `datetime` expressions of the same type. Returns null if either
+    /// operand is null.
+    Greatest {
+        /// An operand of an arithmetic expression: an expression, or a number that is converted to
+        /// the type of the other operand. At most one operand can be a number.
+        operand: Box<AggregateExprOperand>,
+        /// An operand of an arithmetic expression: an expression, or a number that is converted to
+        /// the type of the other operand. At most one operand can be a number.
+        operand_: Box<AggregateExprOperand>,
+    },
+    /// Convert a numeric expression to `int`, `uint` or `float`. Floats are rounded to the nearest
+    /// integer, with halfway cases away from zero. A value outside the range of the target type
+    /// returns an error.
+    Cast {
+        /// A numeric attribute type to convert to with `Cast`.
+        r#type: NumericType,
+        /// An expression evaluated per document in `aggregate_by` and `group_by`: an attribute
+        /// name, or an operator applied to other expressions.
+        expr: Box<AggregateExpr>,
+    },
+}
+
+#[allow(deprecated)]
+impl AggregateExpr {
+    /// Truncate a `datetime` to the start of the given UTC unit. Returns a `datetime`.
+    pub fn date_trunc(unit: impl Into<DateUnit>, expr: impl Into<AggregateExpr>) -> Self {
+        Self::DateTrunc {
+            unit: unit.into(),
+            expr: Box::new(expr.into()),
+        }
+    }
+
+    /// Extract a UTC part of a `datetime` as a `uint`: the second (0-59), minute (0-59), hour (0-23) or
+    /// day of the month (1-31).
+    pub fn date_part(unit: impl Into<DateUnit>, expr: impl Into<AggregateExpr>) -> Self {
+        Self::DatePart {
+            unit: unit.into(),
+            expr: Box::new(expr.into()),
+        }
+    }
+
+    /// Add two numeric expressions of the same type.
+    pub fn add(
+        operand: impl Into<AggregateExprOperand>,
+        operand_: impl Into<AggregateExprOperand>,
+    ) -> Self {
+        Self::Add {
+            operand: Box::new(operand.into()),
+            operand_: Box::new(operand_.into()),
+        }
+    }
+
+    /// Subtract the second expression from the first. Subtracting two `datetime` values returns the
+    /// difference in milliseconds as an `int`.
+    pub fn sub(
+        operand: impl Into<AggregateExprOperand>,
+        operand_: impl Into<AggregateExprOperand>,
+    ) -> Self {
+        Self::Sub {
+            operand: Box::new(operand.into()),
+            operand_: Box::new(operand_.into()),
+        }
+    }
+
+    /// Multiply two numeric expressions of the same type.
+    pub fn mul(
+        operand: impl Into<AggregateExprOperand>,
+        operand_: impl Into<AggregateExprOperand>,
+    ) -> Self {
+        Self::Mul {
+            operand: Box::new(operand.into()),
+            operand_: Box::new(operand_.into()),
+        }
+    }
+
+    /// Divide the first expression by the second. Integer division truncates toward zero. Dividing by
+    /// zero returns an error.
+    pub fn div(
+        operand: impl Into<AggregateExprOperand>,
+        operand_: impl Into<AggregateExprOperand>,
+    ) -> Self {
+        Self::Div {
+            operand: Box::new(operand.into()),
+            operand_: Box::new(operand_.into()),
+        }
+    }
+
+    /// The smaller of two numeric or `datetime` expressions of the same type. Returns null if either
+    /// operand is null.
+    pub fn least(
+        operand: impl Into<AggregateExprOperand>,
+        operand_: impl Into<AggregateExprOperand>,
+    ) -> Self {
+        Self::Least {
+            operand: Box::new(operand.into()),
+            operand_: Box::new(operand_.into()),
+        }
+    }
+
+    /// The larger of two numeric or `datetime` expressions of the same type. Returns null if either
+    /// operand is null.
+    pub fn greatest(
+        operand: impl Into<AggregateExprOperand>,
+        operand_: impl Into<AggregateExprOperand>,
+    ) -> Self {
+        Self::Greatest {
+            operand: Box::new(operand.into()),
+            operand_: Box::new(operand_.into()),
+        }
+    }
+
+    /// Convert a numeric expression to `int`, `uint` or `float`. Floats are rounded to the nearest
+    /// integer, with halfway cases away from zero. A value outside the range of the target type returns
+    /// an error.
+    pub fn cast(r#type: impl Into<NumericType>, expr: impl Into<AggregateExpr>) -> Self {
+        Self::Cast {
+            r#type: r#type.into(),
+            expr: Box::new(expr.into()),
+        }
+    }
+
+    /// The name of an attribute.
+    pub fn attr(value: impl Into<String>) -> Self {
+        Self::Attr(value.into())
+    }
+}
+
+impl From<String> for AggregateExpr {
+    fn from(value: String) -> Self {
+        Self::Attr(value)
+    }
+}
+
+impl From<&str> for AggregateExpr {
+    fn from(value: &str) -> Self {
+        Self::Attr(value.to_owned())
+    }
+}
+
+#[allow(deprecated)]
+impl Serialize for AggregateExpr {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Attr(value) => value.serialize(serializer),
+            Self::DateTrunc { unit, expr } => ("DateTrunc", unit, expr).serialize(serializer),
+            Self::DatePart { unit, expr } => ("DatePart", unit, expr).serialize(serializer),
+            Self::Add { operand, operand_ } => ("Add", operand, operand_).serialize(serializer),
+            Self::Sub { operand, operand_ } => ("Sub", operand, operand_).serialize(serializer),
+            Self::Mul { operand, operand_ } => ("Mul", operand, operand_).serialize(serializer),
+            Self::Div { operand, operand_ } => ("Div", operand, operand_).serialize(serializer),
+            Self::Least { operand, operand_ } => ("Least", operand, operand_).serialize(serializer),
+            Self::Greatest { operand, operand_ } => {
+                ("Greatest", operand, operand_).serialize(serializer)
+            }
+            Self::Cast { r#type, expr } => ("Cast", r#type, expr).serialize(serializer),
+        }
+    }
+}
+
+#[allow(deprecated)]
+impl<'de> Deserialize<'de> for AggregateExpr {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = Value::deserialize(deserializer)?;
+        if let Some(value) = decode_element(&value) {
+            return Ok(Self::Attr(value));
+        }
+        if let Some(elements) = tuple_elements(&value, 3, &[(0, "DateTrunc")]) {
+            if let (Some(unit), Some(expr)) =
+                (decode_element(&elements[1]), decode_element(&elements[2]))
+            {
+                return Ok(Self::DateTrunc { unit, expr });
+            }
+        }
+        if let Some(elements) = tuple_elements(&value, 3, &[(0, "DatePart")]) {
+            if let (Some(unit), Some(expr)) =
+                (decode_element(&elements[1]), decode_element(&elements[2]))
+            {
+                return Ok(Self::DatePart { unit, expr });
+            }
+        }
+        if let Some(elements) = tuple_elements(&value, 3, &[(0, "Add")]) {
+            if let (Some(operand), Some(operand_)) =
+                (decode_element(&elements[1]), decode_element(&elements[2]))
+            {
+                return Ok(Self::Add { operand, operand_ });
+            }
+        }
+        if let Some(elements) = tuple_elements(&value, 3, &[(0, "Sub")]) {
+            if let (Some(operand), Some(operand_)) =
+                (decode_element(&elements[1]), decode_element(&elements[2]))
+            {
+                return Ok(Self::Sub { operand, operand_ });
+            }
+        }
+        if let Some(elements) = tuple_elements(&value, 3, &[(0, "Mul")]) {
+            if let (Some(operand), Some(operand_)) =
+                (decode_element(&elements[1]), decode_element(&elements[2]))
+            {
+                return Ok(Self::Mul { operand, operand_ });
+            }
+        }
+        if let Some(elements) = tuple_elements(&value, 3, &[(0, "Div")]) {
+            if let (Some(operand), Some(operand_)) =
+                (decode_element(&elements[1]), decode_element(&elements[2]))
+            {
+                return Ok(Self::Div { operand, operand_ });
+            }
+        }
+        if let Some(elements) = tuple_elements(&value, 3, &[(0, "Least")]) {
+            if let (Some(operand), Some(operand_)) =
+                (decode_element(&elements[1]), decode_element(&elements[2]))
+            {
+                return Ok(Self::Least { operand, operand_ });
+            }
+        }
+        if let Some(elements) = tuple_elements(&value, 3, &[(0, "Greatest")]) {
+            if let (Some(operand), Some(operand_)) =
+                (decode_element(&elements[1]), decode_element(&elements[2]))
+            {
+                return Ok(Self::Greatest { operand, operand_ });
+            }
+        }
+        if let Some(elements) = tuple_elements(&value, 3, &[(0, "Cast")]) {
+            if let (Some(r#type), Some(expr)) =
+                (decode_element(&elements[1]), decode_element(&elements[2]))
+            {
+                return Ok(Self::Cast { r#type, expr });
+            }
+        }
+        Err(serde::de::Error::custom(format!(
+            "invalid AggregateExpr: {value}"
+        )))
+    }
+}
+
+impl From<AggregateExpr> for Value {
+    fn from(value: AggregateExpr) -> Self {
+        to_json(value)
+    }
+}
+
+/// A UTC unit of time for `DateTrunc` and `DatePart`.
+///
+/// Converts from strings with [`From`], mapping values this version of the SDK doesn't know about to
+/// [`DateUnit::Other`].
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[non_exhaustive]
+pub enum DateUnit {
+    /// `second`
+    #[serde(rename = "second")]
+    Second,
+    /// `minute`
+    #[serde(rename = "minute")]
+    Minute,
+    /// `hour`
+    #[serde(rename = "hour")]
+    Hour,
+    /// `day`
+    #[serde(rename = "day")]
+    Day,
+    /// A value not known to this version of the SDK.
+    #[serde(untagged)]
+    Other(String),
+}
+
+impl DateUnit {
+    /// The value's representation in the API.
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::Second => "second",
+            Self::Minute => "minute",
+            Self::Hour => "hour",
+            Self::Day => "day",
+            Self::Other(value) => value,
+        }
+    }
+}
+
+impl std::fmt::Display for DateUnit {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl From<&str> for DateUnit {
+    fn from(value: &str) -> Self {
+        match value {
+            "second" => Self::Second,
+            "minute" => Self::Minute,
+            "hour" => Self::Hour,
+            "day" => Self::Day,
+            other => Self::Other(other.to_owned()),
+        }
+    }
+}
+
+impl From<String> for DateUnit {
+    fn from(value: String) -> Self {
+        Self::from(value.as_str())
+    }
+}
+
+/// An operand of an arithmetic expression: an expression, or a number that is converted to the type
+/// of the other operand. At most one operand can be a number.
+///
+/// Serialized as JSON arrays (tuples) and constructed with the associated functions, e.g.
+/// [`AggregateExprOperand::aggregate_expr`].
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub enum AggregateExprOperand {
+    /// An expression evaluated per document in `aggregate_by` and `group_by`: an attribute name, or
+    /// an operator applied to other expressions.
+    AggregateExpr(Box<AggregateExpr>),
+    Literal(f64),
+}
+
+#[allow(deprecated)]
+impl AggregateExprOperand {
+    /// An expression evaluated per document in `aggregate_by` and `group_by`: an attribute name, or an
+    /// operator applied to other expressions.
+    pub fn aggregate_expr(value: impl Into<AggregateExpr>) -> Self {
+        Self::AggregateExpr(Box::new(value.into()))
+    }
+
+    pub fn literal(value: f64) -> Self {
+        Self::Literal(value)
+    }
+}
+
+impl From<AggregateExpr> for AggregateExprOperand {
+    fn from(value: AggregateExpr) -> Self {
+        Self::AggregateExpr(Box::new(value))
+    }
+}
+
+impl From<f64> for AggregateExprOperand {
+    fn from(value: f64) -> Self {
+        Self::Literal(value)
+    }
+}
+
+#[allow(deprecated)]
+impl Serialize for AggregateExprOperand {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::AggregateExpr(value) => value.serialize(serializer),
+            Self::Literal(value) => value.serialize(serializer),
+        }
+    }
+}
+
+#[allow(deprecated)]
+impl<'de> Deserialize<'de> for AggregateExprOperand {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = Value::deserialize(deserializer)?;
+        if let Some(value) = decode_element(&value) {
+            return Ok(Self::AggregateExpr(value));
+        }
+        if let Some(value) = decode_element(&value) {
+            return Ok(Self::Literal(value));
+        }
+        Err(serde::de::Error::custom(format!(
+            "invalid AggregateExprOperand: {value}"
+        )))
+    }
+}
+
+impl From<AggregateExprOperand> for Value {
+    fn from(value: AggregateExprOperand) -> Self {
+        to_json(value)
+    }
+}
+
+/// A numeric attribute type to convert to with `Cast`.
+///
+/// Converts from strings with [`From`], mapping values this version of the SDK doesn't know about to
+/// [`NumericType::Other`].
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[non_exhaustive]
+pub enum NumericType {
+    /// `int`
+    #[serde(rename = "int")]
+    Int,
+    /// `uint`
+    #[serde(rename = "uint")]
+    Uint,
+    /// `float`
+    #[serde(rename = "float")]
+    Float,
+    /// A value not known to this version of the SDK.
+    #[serde(untagged)]
+    Other(String),
+}
+
+impl NumericType {
+    /// The value's representation in the API.
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::Int => "int",
+            Self::Uint => "uint",
+            Self::Float => "float",
+            Self::Other(value) => value,
+        }
+    }
+}
+
+impl std::fmt::Display for NumericType {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl From<&str> for NumericType {
+    fn from(value: &str) -> Self {
+        match value {
+            "int" => Self::Int,
+            "uint" => Self::Uint,
+            "float" => Self::Float,
+            other => Self::Other(other.to_owned()),
+        }
+    }
+}
+
+impl From<String> for NumericType {
+    fn from(value: String) -> Self {
+        Self::from(value.as_str())
     }
 }
 
@@ -3116,6 +3630,8 @@ pub enum GroupByFunction {
         /// The name of the array attribute to explode.
         attr: String,
     },
+    /// Group by the value of an expression, for example a datetime truncated to the hour.
+    AggregateExpr(Box<AggregateExpr>),
 }
 
 #[allow(deprecated)]
@@ -3125,6 +3641,17 @@ impl GroupByFunction {
     pub fn for_each_unique(attr: impl Into<String>) -> Self {
         Self::ForEachUnique { attr: attr.into() }
     }
+
+    /// Group by the value of an expression, for example a datetime truncated to the hour.
+    pub fn aggregate_expr(value: impl Into<AggregateExpr>) -> Self {
+        Self::AggregateExpr(Box::new(value.into()))
+    }
+}
+
+impl From<AggregateExpr> for GroupByFunction {
+    fn from(value: AggregateExpr) -> Self {
+        Self::AggregateExpr(Box::new(value))
+    }
 }
 
 #[allow(deprecated)]
@@ -3132,6 +3659,7 @@ impl Serialize for GroupByFunction {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         match self {
             Self::ForEachUnique { attr } => ("ForEachUnique", attr).serialize(serializer),
+            Self::AggregateExpr(value) => value.serialize(serializer),
         }
     }
 }
@@ -3144,6 +3672,9 @@ impl<'de> Deserialize<'de> for GroupByFunction {
             if let Some(attr) = decode_element(&elements[1]) {
                 return Ok(Self::ForEachUnique { attr });
             }
+        }
+        if let Some(value) = decode_element(&value) {
+            return Ok(Self::AggregateExpr(value));
         }
         Err(serde::de::Error::custom(format!(
             "invalid GroupByFunction: {value}"
@@ -5274,19 +5805,319 @@ mod tests {
     fn aggregate_by_round_trips() {
         let cases: Vec<(AggregateBy, Value)> = vec![
             (AggregateBy::count(), json!(["Count"])),
-            (AggregateBy::sum("attr"), json!(["Sum", "attr"])),
-            (AggregateBy::avg("attr"), json!(["Avg", "attr"])),
-            (AggregateBy::min("attr"), json!(["Min", "attr"])),
-            (AggregateBy::max("attr"), json!(["Max", "attr"])),
             (
-                AggregateBy::approx_percentile("attr", 0.75),
-                json!(["ApproxPercentile", "attr", 0.75]),
+                AggregateBy::sum(AggregateExpr::date_trunc(
+                    DateUnit::Second,
+                    AggregateExpr::date_trunc(
+                        DateUnit::Second,
+                        AggregateExpr::date_trunc(DateUnit::Second, AggregateExpr::attr("string")),
+                    ),
+                )),
+                json!([
+                    "Sum",
+                    [
+                        "DateTrunc",
+                        "second",
+                        ["DateTrunc", "second", ["DateTrunc", "second", "string"]]
+                    ]
+                ]),
+            ),
+            (
+                AggregateBy::avg(AggregateExpr::date_trunc(
+                    DateUnit::Second,
+                    AggregateExpr::date_trunc(
+                        DateUnit::Second,
+                        AggregateExpr::date_trunc(DateUnit::Second, AggregateExpr::attr("string")),
+                    ),
+                )),
+                json!([
+                    "Avg",
+                    [
+                        "DateTrunc",
+                        "second",
+                        ["DateTrunc", "second", ["DateTrunc", "second", "string"]]
+                    ]
+                ]),
+            ),
+            (
+                AggregateBy::min(AggregateExpr::date_trunc(
+                    DateUnit::Second,
+                    AggregateExpr::date_trunc(
+                        DateUnit::Second,
+                        AggregateExpr::date_trunc(DateUnit::Second, AggregateExpr::attr("string")),
+                    ),
+                )),
+                json!([
+                    "Min",
+                    [
+                        "DateTrunc",
+                        "second",
+                        ["DateTrunc", "second", ["DateTrunc", "second", "string"]]
+                    ]
+                ]),
+            ),
+            (
+                AggregateBy::max(AggregateExpr::date_trunc(
+                    DateUnit::Second,
+                    AggregateExpr::date_trunc(
+                        DateUnit::Second,
+                        AggregateExpr::date_trunc(DateUnit::Second, AggregateExpr::attr("string")),
+                    ),
+                )),
+                json!([
+                    "Max",
+                    [
+                        "DateTrunc",
+                        "second",
+                        ["DateTrunc", "second", ["DateTrunc", "second", "string"]]
+                    ]
+                ]),
+            ),
+            (
+                AggregateBy::approx_percentile(
+                    AggregateExpr::date_trunc(
+                        DateUnit::Second,
+                        AggregateExpr::date_trunc(
+                            DateUnit::Second,
+                            AggregateExpr::date_trunc(
+                                DateUnit::Second,
+                                AggregateExpr::attr("string"),
+                            ),
+                        ),
+                    ),
+                    0.75,
+                ),
+                json!([
+                    "ApproxPercentile",
+                    [
+                        "DateTrunc",
+                        "second",
+                        ["DateTrunc", "second", ["DateTrunc", "second", "string"]]
+                    ],
+                    0.75
+                ]),
             ),
         ];
         for (value, expected) in cases {
             let json = serde_json::to_value(&value).unwrap();
             assert_eq!(json, expected);
             let decoded: AggregateBy = serde_json::from_value(json).unwrap();
+            assert_eq!(decoded, value, "{expected}");
+        }
+    }
+
+    #[test]
+    #[allow(deprecated)]
+    fn aggregate_expr_round_trips() {
+        let cases: Vec<(AggregateExpr, Value)> = vec![
+            (AggregateExpr::attr("string"), json!("string")),
+            (
+                AggregateExpr::date_trunc(
+                    DateUnit::Second,
+                    AggregateExpr::date_trunc(
+                        DateUnit::Second,
+                        AggregateExpr::date_trunc(
+                            DateUnit::Second,
+                            AggregateExpr::date_trunc(
+                                DateUnit::Second,
+                                AggregateExpr::attr("string"),
+                            ),
+                        ),
+                    ),
+                ),
+                json!([
+                    "DateTrunc",
+                    "second",
+                    [
+                        "DateTrunc",
+                        "second",
+                        ["DateTrunc", "second", ["DateTrunc", "second", "string"]]
+                    ]
+                ]),
+            ),
+            (
+                AggregateExpr::date_part(
+                    DateUnit::Second,
+                    AggregateExpr::date_trunc(
+                        DateUnit::Second,
+                        AggregateExpr::date_trunc(
+                            DateUnit::Second,
+                            AggregateExpr::date_trunc(
+                                DateUnit::Second,
+                                AggregateExpr::attr("string"),
+                            ),
+                        ),
+                    ),
+                ),
+                json!([
+                    "DatePart",
+                    "second",
+                    [
+                        "DateTrunc",
+                        "second",
+                        ["DateTrunc", "second", ["DateTrunc", "second", "string"]]
+                    ]
+                ]),
+            ),
+            (
+                AggregateExpr::add(
+                    AggregateExprOperand::aggregate_expr(AggregateExpr::date_trunc(
+                        DateUnit::Second,
+                        AggregateExpr::date_trunc(DateUnit::Second, AggregateExpr::attr("string")),
+                    )),
+                    AggregateExprOperand::aggregate_expr(AggregateExpr::date_trunc(
+                        DateUnit::Second,
+                        AggregateExpr::date_trunc(DateUnit::Second, AggregateExpr::attr("string")),
+                    )),
+                ),
+                json!([
+                    "Add",
+                    ["DateTrunc", "second", ["DateTrunc", "second", "string"]],
+                    ["DateTrunc", "second", ["DateTrunc", "second", "string"]]
+                ]),
+            ),
+            (
+                AggregateExpr::sub(
+                    AggregateExprOperand::aggregate_expr(AggregateExpr::date_trunc(
+                        DateUnit::Second,
+                        AggregateExpr::date_trunc(DateUnit::Second, AggregateExpr::attr("string")),
+                    )),
+                    AggregateExprOperand::aggregate_expr(AggregateExpr::date_trunc(
+                        DateUnit::Second,
+                        AggregateExpr::date_trunc(DateUnit::Second, AggregateExpr::attr("string")),
+                    )),
+                ),
+                json!([
+                    "Sub",
+                    ["DateTrunc", "second", ["DateTrunc", "second", "string"]],
+                    ["DateTrunc", "second", ["DateTrunc", "second", "string"]]
+                ]),
+            ),
+            (
+                AggregateExpr::mul(
+                    AggregateExprOperand::aggregate_expr(AggregateExpr::date_trunc(
+                        DateUnit::Second,
+                        AggregateExpr::date_trunc(DateUnit::Second, AggregateExpr::attr("string")),
+                    )),
+                    AggregateExprOperand::aggregate_expr(AggregateExpr::date_trunc(
+                        DateUnit::Second,
+                        AggregateExpr::date_trunc(DateUnit::Second, AggregateExpr::attr("string")),
+                    )),
+                ),
+                json!([
+                    "Mul",
+                    ["DateTrunc", "second", ["DateTrunc", "second", "string"]],
+                    ["DateTrunc", "second", ["DateTrunc", "second", "string"]]
+                ]),
+            ),
+            (
+                AggregateExpr::div(
+                    AggregateExprOperand::aggregate_expr(AggregateExpr::date_trunc(
+                        DateUnit::Second,
+                        AggregateExpr::date_trunc(DateUnit::Second, AggregateExpr::attr("string")),
+                    )),
+                    AggregateExprOperand::aggregate_expr(AggregateExpr::date_trunc(
+                        DateUnit::Second,
+                        AggregateExpr::date_trunc(DateUnit::Second, AggregateExpr::attr("string")),
+                    )),
+                ),
+                json!([
+                    "Div",
+                    ["DateTrunc", "second", ["DateTrunc", "second", "string"]],
+                    ["DateTrunc", "second", ["DateTrunc", "second", "string"]]
+                ]),
+            ),
+            (
+                AggregateExpr::least(
+                    AggregateExprOperand::aggregate_expr(AggregateExpr::date_trunc(
+                        DateUnit::Second,
+                        AggregateExpr::date_trunc(DateUnit::Second, AggregateExpr::attr("string")),
+                    )),
+                    AggregateExprOperand::aggregate_expr(AggregateExpr::date_trunc(
+                        DateUnit::Second,
+                        AggregateExpr::date_trunc(DateUnit::Second, AggregateExpr::attr("string")),
+                    )),
+                ),
+                json!([
+                    "Least",
+                    ["DateTrunc", "second", ["DateTrunc", "second", "string"]],
+                    ["DateTrunc", "second", ["DateTrunc", "second", "string"]]
+                ]),
+            ),
+            (
+                AggregateExpr::greatest(
+                    AggregateExprOperand::aggregate_expr(AggregateExpr::date_trunc(
+                        DateUnit::Second,
+                        AggregateExpr::date_trunc(DateUnit::Second, AggregateExpr::attr("string")),
+                    )),
+                    AggregateExprOperand::aggregate_expr(AggregateExpr::date_trunc(
+                        DateUnit::Second,
+                        AggregateExpr::date_trunc(DateUnit::Second, AggregateExpr::attr("string")),
+                    )),
+                ),
+                json!([
+                    "Greatest",
+                    ["DateTrunc", "second", ["DateTrunc", "second", "string"]],
+                    ["DateTrunc", "second", ["DateTrunc", "second", "string"]]
+                ]),
+            ),
+            (
+                AggregateExpr::cast(
+                    NumericType::Int,
+                    AggregateExpr::date_trunc(
+                        DateUnit::Second,
+                        AggregateExpr::date_trunc(
+                            DateUnit::Second,
+                            AggregateExpr::date_trunc(
+                                DateUnit::Second,
+                                AggregateExpr::attr("string"),
+                            ),
+                        ),
+                    ),
+                ),
+                json!([
+                    "Cast",
+                    "int",
+                    [
+                        "DateTrunc",
+                        "second",
+                        ["DateTrunc", "second", ["DateTrunc", "second", "string"]]
+                    ]
+                ]),
+            ),
+        ];
+        for (value, expected) in cases {
+            let json = serde_json::to_value(&value).unwrap();
+            assert_eq!(json, expected);
+            let decoded: AggregateExpr = serde_json::from_value(json).unwrap();
+            assert_eq!(decoded, value, "{expected}");
+        }
+    }
+
+    #[test]
+    #[allow(deprecated)]
+    fn aggregate_expr_operand_round_trips() {
+        let cases: Vec<(AggregateExprOperand, Value)> = vec![
+            (
+                AggregateExprOperand::aggregate_expr(AggregateExpr::date_trunc(
+                    DateUnit::Second,
+                    AggregateExpr::date_trunc(
+                        DateUnit::Second,
+                        AggregateExpr::date_trunc(DateUnit::Second, AggregateExpr::attr("string")),
+                    ),
+                )),
+                json!([
+                    "DateTrunc",
+                    "second",
+                    ["DateTrunc", "second", ["DateTrunc", "second", "string"]]
+                ]),
+            ),
+            (AggregateExprOperand::literal(0.5), json!(0.5)),
+        ];
+        for (value, expected) in cases {
+            let json = serde_json::to_value(&value).unwrap();
+            assert_eq!(json, expected);
+            let decoded: AggregateExprOperand = serde_json::from_value(json).unwrap();
             assert_eq!(decoded, value, "{expected}");
         }
     }
@@ -5640,10 +6471,26 @@ mod tests {
     #[test]
     #[allow(deprecated)]
     fn group_by_function_round_trips() {
-        let cases: Vec<(GroupByFunction, Value)> = vec![(
-            GroupByFunction::for_each_unique("attr"),
-            json!(["ForEachUnique", "attr"]),
-        )];
+        let cases: Vec<(GroupByFunction, Value)> = vec![
+            (
+                GroupByFunction::for_each_unique("attr"),
+                json!(["ForEachUnique", "attr"]),
+            ),
+            (
+                GroupByFunction::aggregate_expr(AggregateExpr::date_trunc(
+                    DateUnit::Second,
+                    AggregateExpr::date_trunc(
+                        DateUnit::Second,
+                        AggregateExpr::date_trunc(DateUnit::Second, AggregateExpr::attr("string")),
+                    ),
+                )),
+                json!([
+                    "DateTrunc",
+                    "second",
+                    ["DateTrunc", "second", ["DateTrunc", "second", "string"]]
+                ]),
+            ),
+        ];
         for (value, expected) in cases {
             let json = serde_json::to_value(&value).unwrap();
             assert_eq!(json, expected);
