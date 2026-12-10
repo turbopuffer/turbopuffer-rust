@@ -469,6 +469,36 @@ pub enum AggregateExpr {
         /// the type of the other operand. At most one operand can be a number.
         operand_: Box<AggregateExprOperand>,
     },
+    /// The smaller of two numeric or `datetime` expressions of the same type. Returns null if
+    /// either operand is null.
+    Least {
+        /// An operand of an arithmetic expression: an expression, or a number that is converted to
+        /// the type of the other operand. At most one operand can be a number.
+        operand: Box<AggregateExprOperand>,
+        /// An operand of an arithmetic expression: an expression, or a number that is converted to
+        /// the type of the other operand. At most one operand can be a number.
+        operand_: Box<AggregateExprOperand>,
+    },
+    /// The larger of two numeric or `datetime` expressions of the same type. Returns null if either
+    /// operand is null.
+    Greatest {
+        /// An operand of an arithmetic expression: an expression, or a number that is converted to
+        /// the type of the other operand. At most one operand can be a number.
+        operand: Box<AggregateExprOperand>,
+        /// An operand of an arithmetic expression: an expression, or a number that is converted to
+        /// the type of the other operand. At most one operand can be a number.
+        operand_: Box<AggregateExprOperand>,
+    },
+    /// Convert a numeric expression to `int`, `uint` or `float`. Floats are rounded to the nearest
+    /// integer, with halfway cases away from zero. A value outside the range of the target type
+    /// returns an error.
+    Cast {
+        /// A numeric attribute type to convert to with `Cast`.
+        r#type: NumericType,
+        /// An expression evaluated per document in `aggregate_by` and `group_by`: an attribute
+        /// name, or an operator applied to other expressions.
+        expr: Box<AggregateExpr>,
+    },
 }
 
 #[allow(deprecated)]
@@ -536,6 +566,40 @@ impl AggregateExpr {
         }
     }
 
+    /// The smaller of two numeric or `datetime` expressions of the same type. Returns null if either
+    /// operand is null.
+    pub fn least(
+        operand: impl Into<AggregateExprOperand>,
+        operand_: impl Into<AggregateExprOperand>,
+    ) -> Self {
+        Self::Least {
+            operand: Box::new(operand.into()),
+            operand_: Box::new(operand_.into()),
+        }
+    }
+
+    /// The larger of two numeric or `datetime` expressions of the same type. Returns null if either
+    /// operand is null.
+    pub fn greatest(
+        operand: impl Into<AggregateExprOperand>,
+        operand_: impl Into<AggregateExprOperand>,
+    ) -> Self {
+        Self::Greatest {
+            operand: Box::new(operand.into()),
+            operand_: Box::new(operand_.into()),
+        }
+    }
+
+    /// Convert a numeric expression to `int`, `uint` or `float`. Floats are rounded to the nearest
+    /// integer, with halfway cases away from zero. A value outside the range of the target type returns
+    /// an error.
+    pub fn cast(r#type: impl Into<NumericType>, expr: impl Into<AggregateExpr>) -> Self {
+        Self::Cast {
+            r#type: r#type.into(),
+            expr: Box::new(expr.into()),
+        }
+    }
+
     /// The name of an attribute.
     pub fn attr(value: impl Into<String>) -> Self {
         Self::Attr(value.into())
@@ -565,6 +629,11 @@ impl Serialize for AggregateExpr {
             Self::Sub { operand, operand_ } => ("Sub", operand, operand_).serialize(serializer),
             Self::Mul { operand, operand_ } => ("Mul", operand, operand_).serialize(serializer),
             Self::Div { operand, operand_ } => ("Div", operand, operand_).serialize(serializer),
+            Self::Least { operand, operand_ } => ("Least", operand, operand_).serialize(serializer),
+            Self::Greatest { operand, operand_ } => {
+                ("Greatest", operand, operand_).serialize(serializer)
+            }
+            Self::Cast { r#type, expr } => ("Cast", r#type, expr).serialize(serializer),
         }
     }
 }
@@ -616,6 +685,27 @@ impl<'de> Deserialize<'de> for AggregateExpr {
                 (decode_element(&elements[1]), decode_element(&elements[2]))
             {
                 return Ok(Self::Div { operand, operand_ });
+            }
+        }
+        if let Some(elements) = tuple_elements(&value, 3, &[(0, "Least")]) {
+            if let (Some(operand), Some(operand_)) =
+                (decode_element(&elements[1]), decode_element(&elements[2]))
+            {
+                return Ok(Self::Least { operand, operand_ });
+            }
+        }
+        if let Some(elements) = tuple_elements(&value, 3, &[(0, "Greatest")]) {
+            if let (Some(operand), Some(operand_)) =
+                (decode_element(&elements[1]), decode_element(&elements[2]))
+            {
+                return Ok(Self::Greatest { operand, operand_ });
+            }
+        }
+        if let Some(elements) = tuple_elements(&value, 3, &[(0, "Cast")]) {
+            if let (Some(r#type), Some(expr)) =
+                (decode_element(&elements[1]), decode_element(&elements[2]))
+            {
+                return Ok(Self::Cast { r#type, expr });
             }
         }
         Err(serde::de::Error::custom(format!(
@@ -759,6 +849,62 @@ impl<'de> Deserialize<'de> for AggregateExprOperand {
 impl From<AggregateExprOperand> for Value {
     fn from(value: AggregateExprOperand) -> Self {
         to_json(value)
+    }
+}
+
+/// A numeric attribute type to convert to with `Cast`.
+///
+/// Converts from strings with [`From`], mapping values this version of the SDK doesn't know about to
+/// [`NumericType::Other`].
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[non_exhaustive]
+pub enum NumericType {
+    /// `int`
+    #[serde(rename = "int")]
+    Int,
+    /// `uint`
+    #[serde(rename = "uint")]
+    Uint,
+    /// `float`
+    #[serde(rename = "float")]
+    Float,
+    /// A value not known to this version of the SDK.
+    #[serde(untagged)]
+    Other(String),
+}
+
+impl NumericType {
+    /// The value's representation in the API.
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::Int => "int",
+            Self::Uint => "uint",
+            Self::Float => "float",
+            Self::Other(value) => value,
+        }
+    }
+}
+
+impl std::fmt::Display for NumericType {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl From<&str> for NumericType {
+    fn from(value: &str) -> Self {
+        match value {
+            "int" => Self::Int,
+            "uint" => Self::Uint,
+            "float" => Self::Float,
+            other => Self::Other(other.to_owned()),
+        }
+    }
+}
+
+impl From<String> for NumericType {
+    fn from(value: String) -> Self {
+        Self::from(value.as_str())
     }
 }
 
@@ -5880,6 +6026,64 @@ mod tests {
                     "Div",
                     ["DateTrunc", "second", ["DateTrunc", "second", "string"]],
                     ["DateTrunc", "second", ["DateTrunc", "second", "string"]]
+                ]),
+            ),
+            (
+                AggregateExpr::least(
+                    AggregateExprOperand::aggregate_expr(AggregateExpr::date_trunc(
+                        DateUnit::Second,
+                        AggregateExpr::date_trunc(DateUnit::Second, AggregateExpr::attr("string")),
+                    )),
+                    AggregateExprOperand::aggregate_expr(AggregateExpr::date_trunc(
+                        DateUnit::Second,
+                        AggregateExpr::date_trunc(DateUnit::Second, AggregateExpr::attr("string")),
+                    )),
+                ),
+                json!([
+                    "Least",
+                    ["DateTrunc", "second", ["DateTrunc", "second", "string"]],
+                    ["DateTrunc", "second", ["DateTrunc", "second", "string"]]
+                ]),
+            ),
+            (
+                AggregateExpr::greatest(
+                    AggregateExprOperand::aggregate_expr(AggregateExpr::date_trunc(
+                        DateUnit::Second,
+                        AggregateExpr::date_trunc(DateUnit::Second, AggregateExpr::attr("string")),
+                    )),
+                    AggregateExprOperand::aggregate_expr(AggregateExpr::date_trunc(
+                        DateUnit::Second,
+                        AggregateExpr::date_trunc(DateUnit::Second, AggregateExpr::attr("string")),
+                    )),
+                ),
+                json!([
+                    "Greatest",
+                    ["DateTrunc", "second", ["DateTrunc", "second", "string"]],
+                    ["DateTrunc", "second", ["DateTrunc", "second", "string"]]
+                ]),
+            ),
+            (
+                AggregateExpr::cast(
+                    NumericType::Int,
+                    AggregateExpr::date_trunc(
+                        DateUnit::Second,
+                        AggregateExpr::date_trunc(
+                            DateUnit::Second,
+                            AggregateExpr::date_trunc(
+                                DateUnit::Second,
+                                AggregateExpr::attr("string"),
+                            ),
+                        ),
+                    ),
+                ),
+                json!([
+                    "Cast",
+                    "int",
+                    [
+                        "DateTrunc",
+                        "second",
+                        ["DateTrunc", "second", ["DateTrunc", "second", "string"]]
+                    ]
                 ]),
             ),
         ];
