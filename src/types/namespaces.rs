@@ -4435,6 +4435,12 @@ impl From<RerankBy> for Value {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[non_exhaustive]
 pub struct RrfParams {
+    /// Attributes to fuse rows by instead of document `id`. Every subquery must include these
+    /// attributes in `include_attributes`. Each subquery contributes at most once per merge key,
+    /// keeping the row with the highest single-subquery RRF contribution. Rows with a `null` value
+    /// for any `merge_by` attribute fall back to merging by their own `id`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub merge_by: Option<Vec<String>>,
     /// RRF rank constant (`k`). Must be greater than zero. Defaults to `60`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rank_constant: Option<u64>,
@@ -4448,6 +4454,19 @@ impl RrfParams {
     /// Creates a new [`RrfParams`].
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Attributes to fuse rows by instead of document `id`. Every subquery must include these
+    /// attributes in `include_attributes`. Each subquery contributes at most once per merge key,
+    /// keeping the row with the highest single-subquery RRF contribution. Rows with a `null` value for
+    /// any `merge_by` attribute fall back to merging by their own `id`.
+    ///
+    /// Adds to any items already set, rather than replacing them.
+    pub fn merge_by(mut self, merge_by: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.merge_by
+            .get_or_insert_with(Default::default)
+            .extend(merge_by.into_iter().map(Into::into));
+        self
     }
 
     /// RRF rank constant (`k`). Must be greater than zero. Defaults to `60`.
