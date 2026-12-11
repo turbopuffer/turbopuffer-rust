@@ -248,9 +248,7 @@ async fn namespaces_poll_copy_from() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
         .and(path("/v1/namespaces/namespace/operations/token"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(
-            json!({"status":"running","start_time":"2024-01-01T00:00:00Z","progress":"progress"}),
-        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"status":"running","start_time":"2024-01-01T00:00:00Z","progress":"progress","progress_percent":5})))
         .mount(&server)
         .await;
 
