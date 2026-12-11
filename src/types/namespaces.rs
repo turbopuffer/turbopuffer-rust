@@ -4437,9 +4437,10 @@ impl From<RerankBy> for Value {
 #[non_exhaustive]
 pub struct RrfParams {
     /// Attributes to deduplicate and fuse rows by instead of document `id`. Every subquery must
-    /// include these attributes in `include_attributes`. Each subquery contributes at most once per
-    /// key, keeping the row with the highest single-subquery RRF contribution. Rows with a `null`
-    /// value for any `dedupe_by` attribute fall back to deduplicating by their own `id`.
+    /// include these attributes (via `include_attributes` or `exclude_attributes`). Each subquery
+    /// contributes at most once per key, keeping the row with the highest single-subquery RRF
+    /// contribution. Rows with a `null` value for any `dedupe_by` attribute fall back to
+    /// deduplicating by their own `id`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dedupe_by: Option<Vec<String>>,
     /// RRF rank constant (`k`). Must be greater than zero. Defaults to `60`.
@@ -4458,9 +4459,9 @@ impl RrfParams {
     }
 
     /// Attributes to deduplicate and fuse rows by instead of document `id`. Every subquery must include
-    /// these attributes in `include_attributes`. Each subquery contributes at most once per key,
-    /// keeping the row with the highest single-subquery RRF contribution. Rows with a `null` value for
-    /// any `dedupe_by` attribute fall back to deduplicating by their own `id`.
+    /// these attributes (via `include_attributes` or `exclude_attributes`). Each subquery contributes
+    /// at most once per key, keeping the row with the highest single-subquery RRF contribution. Rows
+    /// with a `null` value for any `dedupe_by` attribute fall back to deduplicating by their own `id`.
     ///
     /// Adds to any items already set, rather than replacing them.
     pub fn dedupe_by(mut self, dedupe_by: impl IntoIterator<Item = impl Into<String>>) -> Self {
