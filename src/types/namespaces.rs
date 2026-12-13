@@ -4720,6 +4720,14 @@ pub struct CopyFromNamespaceOperationRunning {
     /// change.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub progress: Option<String>,
+    /// Percentage of work completed. May be absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress_percent: Option<u64>,
+    /// Maps each stage name to its percentage of work completed. The server emits stages in
+    /// execution order. Some JSON clients may not preserve this order. May be present without
+    /// progress_percent.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub progress_stages: BTreeMap<String, u64>,
 }
 
 /// The copy has finished, successfully or not.
