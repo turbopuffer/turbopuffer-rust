@@ -3364,7 +3364,7 @@ pub struct OperationSummary {
     pub token: String,
     /// The time at which the operation started.
     pub start_time: jiff::Timestamp,
-    /// The last recorded status. Finished operations can have succeeded or failed.
+    /// The last recorded status. Finished operations may have succeeded or failed.
     pub status: OperationSummaryStatus,
     /// The kind of operation, such as copy_from_namespace or recall.
     pub r#type: String,
@@ -3373,7 +3373,7 @@ pub struct OperationSummary {
     pub finish_time: Option<jiff::Timestamp>,
 }
 
-/// The last recorded status. Finished operations can have succeeded or failed.
+/// The last recorded status. Finished operations may have succeeded or failed.
 ///
 /// Converts from strings with [`From`], mapping values this version of the SDK doesn't know about to
 /// [`OperationSummaryStatus::Other`].
