@@ -7,19 +7,20 @@ use std::pin::Pin;
 use std::time::Duration;
 
 use reqwest::Method;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::client::Client;
 use crate::error::Result;
+use crate::pagination::{CursorPage, Paginator};
 use crate::response::ApiResponse;
 use crate::transport::{ApiRequest, RequestOptions, encode_path_segment};
 use crate::types::{
     AggregateBy, AttributeSchema, BranchFromNamespaceParams, Columns, CopyFromNamespaceOperation,
     CopyFromNamespaceParams, DeleteAllResponse, DistanceMetric, Encryption, ExplainQueryResponse,
     Expr, Filter, GroupBy, HintCacheWarmResponse, Id, IncludeAttributes, MultiQueryLimit,
-    MultiQueryResult, NamespaceMetadata, NamespaceMetadataPatchPinning, PatchByFilter, Query,
-    QueryConfigConsistency, QueryLimit, QueryResult, RankBy, RecallResponse, RerankBy,
-    RerankModelParams, Row, SchemaResponse, ShardingConfig, StartCopyFromResponse,
+    MultiQueryResult, NamespaceMetadata, NamespaceMetadataPatchPinning, OperationSummary,
+    PatchByFilter, Query, QueryConfigConsistency, QueryLimit, QueryResult, RankBy, RecallResponse,
+    RerankBy, RerankModelParams, Row, SchemaResponse, ShardingConfig, StartCopyFromResponse,
     UpdateSchemaResponse, VectorEncoding, WriteResult,
 };
 
@@ -98,6 +99,19 @@ impl Namespace {
     /// `GET /v1/namespaces/{namespace}/hint_cache_warm`
     pub fn hint_cache_warm(&self) -> HintCacheWarmRequest {
         HintCacheWarmRequest::new(self.client.clone(), self.namespace.clone())
+    }
+
+    /// List running and recently finished asynchronous operations in a namespace, oldest start time
+    /// first. Requires an API key with admin permissions. Poll an individual operation by token for
+    /// progress and results.
+    ///
+    ///
+    /// `GET /v1/namespaces/{namespace}/operations`
+    ///
+    /// This endpoint is paginated: `send` returns the first page, while `into_stream` returns a stream
+    /// of every item, fetching pages as needed.
+    pub fn list_operations(&self) -> ListOperationsRequest {
+        ListOperationsRequest::new(self.client.clone(), self.namespace.clone())
     }
 
     /// Get metadata about a namespace.
@@ -770,6 +784,141 @@ impl IntoFuture for HintCacheWarmRequest {
     fn into_future(self) -> Self::IntoFuture {
         Box::pin(self.send())
     }
+}
+
+/// A request to [`Namespace::list_operations`](Namespace::list_operations).
+///
+/// Set optional parameters with the builder methods, then send it with [`send`](Self::send) or by
+/// `.await`ing it directly.
+#[derive(Debug, Clone)]
+#[must_use = "a request does nothing until it's sent with `.send()` or awaited"]
+pub struct ListOperationsRequest {
+    client: Client,
+    namespace: String,
+    cursor: Option<String>,
+    page_size: Option<u32>,
+    options: RequestOptions,
+}
+
+impl ListOperationsRequest {
+    pub(crate) fn new(client: Client, namespace: String) -> Self {
+        Self {
+            client,
+            namespace,
+            cursor: None,
+            page_size: None,
+            options: RequestOptions::default(),
+        }
+    }
+
+    /// Pass next_cursor from the previous response to retrieve the next page.
+    pub fn cursor(mut self, cursor: impl Into<String>) -> Self {
+        self.cursor = Some(cursor.into());
+        self
+    }
+
+    /// The maximum number of operations to return per page.
+    pub fn page_size(mut self, page_size: u32) -> Self {
+        self.page_size = Some(page_size);
+        self
+    }
+
+    /// Overrides the client's timeout for this request.
+    pub fn timeout(mut self, timeout: Duration) -> Self {
+        self.options.timeout = Some(timeout);
+        self
+    }
+
+    /// Overrides the client's maximum number of retries for this request.
+    pub fn max_retries(mut self, max_retries: u32) -> Self {
+        self.options.max_retries = Some(max_retries);
+        self
+    }
+
+    /// Adds a header to this request.
+    pub fn header(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
+        self.options.headers.push((name.into(), value.into()));
+        self
+    }
+
+    fn into_parts(self) -> Result<(Client, ApiRequest)> {
+        let path = format!(
+            "/v1/namespaces/{}/operations",
+            encode_path_segment("namespace", &self.namespace)?
+        );
+        let mut query = Vec::new();
+        if let Some(value) = &self.cursor {
+            query.push(("cursor".to_owned(), value.clone()));
+        }
+        if let Some(value) = &self.page_size {
+            query.push(("page_size".to_owned(), value.to_string()));
+        }
+        let request = ApiRequest::new(Method::GET, path)
+            .query(query)
+            .options(self.options);
+        Ok((self.client, request))
+    }
+
+    /// Sends the request, returning the first page of results.
+    pub async fn send(self) -> Result<CursorPage<OperationSummary>> {
+        let (client, request) = self.into_parts()?;
+        crate::pagination::fetch_cursor_page(client, request, "cursor", parse_list_operations_page)
+            .await
+    }
+
+    /// Returns a stream of every result, fetching pages as needed.
+    ///
+    /// Consume it with [`futures::TryStreamExt`](https://docs.rs/futures/latest/futures/stream/trait.TryStreamExt.html),
+    /// e.g. `while let Some(item) = stream.try_next().await? { ... }`.
+    pub fn into_stream(self) -> Paginator<OperationSummary> {
+        match self.into_parts() {
+            Ok((client, request)) => crate::pagination::cursor_stream(
+                client,
+                request,
+                "cursor",
+                parse_list_operations_page,
+            ),
+            Err(err) => crate::pagination::error_stream(err),
+        }
+    }
+
+    /// Returns a stream of every page of results, fetching pages as needed. Each page has the details of the response
+    /// it came in, like its request ID.
+    pub fn into_page_stream(self) -> Paginator<CursorPage<OperationSummary>> {
+        match self.into_parts() {
+            Ok((client, request)) => crate::pagination::cursor_page_stream(
+                client,
+                request,
+                "cursor",
+                parse_list_operations_page,
+            ),
+            Err(err) => crate::pagination::error_stream(err),
+        }
+    }
+}
+
+impl IntoFuture for ListOperationsRequest {
+    type Output = Result<CursorPage<OperationSummary>>;
+    type IntoFuture = Pin<Box<dyn Future<Output = Self::Output> + Send>>;
+
+    fn into_future(self) -> Self::IntoFuture {
+        Box::pin(self.send())
+    }
+}
+
+/// Parses a page of [`ListOperationsRequest`] results.
+fn parse_list_operations_page(
+    bytes: &[u8],
+) -> serde_json::Result<(Vec<OperationSummary>, Option<String>)> {
+    #[derive(Deserialize)]
+    struct Page {
+        #[serde(rename = "operations", default)]
+        items: Vec<OperationSummary>,
+        #[serde(rename = "next_cursor", default)]
+        next_cursor: Option<String>,
+    }
+    let page: Page = serde_json::from_slice(bytes)?;
+    Ok((page.items, page.next_cursor))
 }
 
 /// A request to [`Namespace::metadata`](Namespace::metadata).
