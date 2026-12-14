@@ -287,6 +287,16 @@ pub enum AggregateBy {
         /// The quantile to estimate, between 0 and 1 (e.g. 0.99 for p99).
         quantile: f64,
     },
+    /// The unique non-null values of the given attribute, sorted.
+    Distinct {
+        /// The name of the attribute (must be a scalar type).
+        attr: String,
+    },
+    /// Count the unique non-null values of the given attribute.
+    CountDistinct {
+        /// The name of the attribute (must be a scalar type).
+        attr: String,
+    },
 }
 
 #[allow(deprecated)]
@@ -330,6 +340,16 @@ impl AggregateBy {
             quantile,
         }
     }
+
+    /// The unique non-null values of the given attribute, sorted.
+    pub fn distinct(attr: impl Into<String>) -> Self {
+        Self::Distinct { attr: attr.into() }
+    }
+
+    /// Count the unique non-null values of the given attribute.
+    pub fn count_distinct(attr: impl Into<String>) -> Self {
+        Self::CountDistinct { attr: attr.into() }
+    }
 }
 
 #[allow(deprecated)]
@@ -344,6 +364,8 @@ impl Serialize for AggregateBy {
             Self::ApproxPercentile { attr, quantile } => {
                 ("ApproxPercentile", attr, quantile).serialize(serializer)
             }
+            Self::Distinct { attr } => ("Distinct", attr).serialize(serializer),
+            Self::CountDistinct { attr } => ("CountDistinct", attr).serialize(serializer),
         }
     }
 }
@@ -380,6 +402,16 @@ impl<'de> Deserialize<'de> for AggregateBy {
                 (decode_element(&elements[1]), decode_element(&elements[2]))
             {
                 return Ok(Self::ApproxPercentile { attr, quantile });
+            }
+        }
+        if let Some(elements) = tuple_elements(&value, 2, &[(0, "Distinct")]) {
+            if let Some(attr) = decode_element(&elements[1]) {
+                return Ok(Self::Distinct { attr });
+            }
+        }
+        if let Some(elements) = tuple_elements(&value, 2, &[(0, "CountDistinct")]) {
+            if let Some(attr) = decode_element(&elements[1]) {
+                return Ok(Self::CountDistinct { attr });
             }
         }
         Err(serde::de::Error::custom(format!(
@@ -5343,6 +5375,11 @@ mod tests {
             (
                 AggregateBy::approx_percentile("attr", 0.75),
                 json!(["ApproxPercentile", "attr", 0.75]),
+            ),
+            (AggregateBy::distinct("attr"), json!(["Distinct", "attr"])),
+            (
+                AggregateBy::count_distinct("attr"),
+                json!(["CountDistinct", "attr"]),
             ),
         ];
         for (value, expected) in cases {
