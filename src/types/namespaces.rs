@@ -3373,8 +3373,11 @@ pub struct NamespaceMetadata {
     pub index: NamespaceMetadataIndex,
     /// The schema of the namespace.
     pub schema: BTreeMap<String, AttributeSchemaConfig>,
-    /// The timestamp when the namespace was last modified by a write operation.
+    /// The timestamp of the last write or schema change to the namespace, whichever is later.
     pub updated_at: jiff::Timestamp,
+    /// The timestamp of the last write to the namespace.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_write_at: Option<jiff::Timestamp>,
     /// Configuration for namespace pinning, along with the current status of the pinned namespace.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pinning: Option<PinningConfigResponse>,
