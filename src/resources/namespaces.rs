@@ -1335,7 +1335,7 @@ impl RecallRequest {
         self
     }
 
-    /// The number of searches to run.
+    /// The number of searches to run. Ignored when `rank_by` is set, which runs one search.
     pub fn num(mut self, num: u64) -> Self {
         self.body.num = Some(num);
         self
