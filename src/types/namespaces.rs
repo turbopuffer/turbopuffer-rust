@@ -792,6 +792,7 @@ pub enum AggregateExprOperand {
     /// An expression evaluated per document in `aggregate_by` and `group_by`: an attribute name, or
     /// an operator applied to other expressions.
     AggregateExpr(Box<AggregateExpr>),
+    /// A number, converted to the type of the other operand.
     Literal(f64),
 }
 
@@ -803,6 +804,7 @@ impl AggregateExprOperand {
         Self::AggregateExpr(Box::new(value.into()))
     }
 
+    /// A number, converted to the type of the other operand.
     pub fn literal(value: f64) -> Self {
         Self::Literal(value)
     }
