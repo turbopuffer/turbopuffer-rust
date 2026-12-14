@@ -14,7 +14,8 @@ use crate::transport::{ApiRequest, RequestOptions};
 use crate::types::NamespaceSummary;
 
 impl Client {
-    /// List namespaces.
+    /// List namespaces. See <https://turbopuffer.com/docs/namespaces>.
+    ///
     ///
     /// `GET /v1/namespaces`
     ///

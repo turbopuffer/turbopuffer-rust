@@ -772,13 +772,13 @@ impl From<String> for HighlightFragmentBy {
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[non_exhaustive]
 pub enum HighlightOffsetUnits {
-    /// `utf-8`
+    /// Offsets in UTF-8 bytes. Matches strings in Rust and Go.
     #[serde(rename = "utf-8")]
     Utf8,
-    /// `utf-16`
+    /// Offsets in UTF-16 code units. Matches strings in JavaScript and Java.
     #[serde(rename = "utf-16")]
     Utf16,
-    /// `codepoints`
+    /// Offsets in Unicode code points. Matches strings in Python.
     #[serde(rename = "codepoints")]
     Codepoints,
     /// A value not known to this version of the SDK.
@@ -1389,6 +1389,9 @@ impl Bm25ClauseParams {
     }
 }
 
+/// A filter on document attributes, like a SQL `WHERE` clause. Either a single condition of the
+/// form `[attribute, operator, value]`, or filters combined with `And`, `Or`, and `Not`.
+///
 /// Serialized as JSON arrays (tuples) and constructed with the associated functions, e.g.
 /// [`Filter::eq`].
 #[derive(Debug, Clone, PartialEq)]
@@ -1429,7 +1432,7 @@ pub enum Filter {
         /// The value of the filter.
         value: Value,
     },
-    /// Inverse of Contains
+    /// Inverse of `Contains`.
     NotContains {
         /// The name of the attribute to apply the filter to.
         attr: String,
@@ -1444,7 +1447,7 @@ pub enum Filter {
         /// The value of the filter.
         value: Vec<Value>,
     },
-    /// Inverse of ContainsAny.
+    /// Inverse of `ContainsAny`.
     NotContainsAny {
         /// The name of the attribute to apply the filter to.
         attr: String,
@@ -1653,7 +1656,7 @@ impl Filter {
         }
     }
 
-    /// Inverse of Contains
+    /// Inverse of `Contains`.
     pub fn not_contains(attr: impl Into<String>, value: impl Serialize) -> Self {
         Self::NotContains {
             attr: attr.into(),
@@ -1673,7 +1676,7 @@ impl Filter {
         }
     }
 
-    /// Inverse of ContainsAny.
+    /// Inverse of `ContainsAny`.
     pub fn not_contains_any(
         attr: impl Into<String>,
         value: impl IntoIterator<Item = impl Serialize>,
@@ -2730,6 +2733,8 @@ impl From<RankByAttribute> for Value {
     }
 }
 
+/// The direction to order an attribute's values in.
+///
 /// Converts from strings with [`From`], mapping values this version of the SDK doesn't know about to
 /// [`RankByAttributeOrder::Other`].
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -3200,12 +3205,15 @@ impl<const N: usize> From<[&str; N]> for IncludeAttributes {
     }
 }
 
-/// Limits the documents returned by a query.
+/// Limits the documents returned. Either a total, or an object that can also limit how many
+/// documents share the same attribute values. With a model `rerank_by`, sets how many candidates to
+/// retrieve before reranking.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 #[non_exhaustive]
 #[allow(clippy::large_enum_variant)]
 pub enum QueryLimit {
+    /// Limits the total number of documents returned.
     Int(u64),
     /// Limits the documents returned by a query.
     Limit(Limit),
@@ -3273,17 +3281,17 @@ impl LimitPer {
     }
 }
 
-/// The encoding to use for vectors in the response.
+/// The encoding to use for vectors in the response. Defaults to `float`.
 ///
 /// Converts from strings with [`From`], mapping values this version of the SDK doesn't know about to
 /// [`VectorEncoding::Other`].
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[non_exhaustive]
 pub enum VectorEncoding {
-    /// `float`
+    /// Return vectors as arrays of numbers.
     #[serde(rename = "float")]
     Float,
-    /// `base64`
+    /// Return vectors as base64-encoded strings of the vector serialized as little-endian float32.
     #[serde(rename = "base64")]
     Base64,
     /// A value not known to this version of the SDK.
@@ -3356,7 +3364,7 @@ impl Default for HintCacheWarmResponse {
     }
 }
 
-/// Metadata about a namespace.
+/// Metadata about a namespace: its schema, size, timestamps, index status, and configuration.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct NamespaceMetadata {
@@ -3373,8 +3381,11 @@ pub struct NamespaceMetadata {
     pub index: NamespaceMetadataIndex,
     /// The schema of the namespace.
     pub schema: BTreeMap<String, AttributeSchemaConfig>,
-    /// The timestamp when the namespace was last modified by a write operation.
+    /// The timestamp of the last write or schema change to the namespace, whichever is later.
     pub updated_at: jiff::Timestamp,
+    /// The timestamp of the last write to the namespace.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_write_at: Option<jiff::Timestamp>,
     /// Configuration for namespace pinning, along with the current status of the pinned namespace.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pinning: Option<PinningConfigResponse>,
@@ -3754,7 +3765,8 @@ pub struct FullTextSearchConfig {
     /// Language-specific stemming for the text. Defaults to `false` (i.e., do not stem).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stemming: Option<bool>,
-    /// The tokenizer to use for full-text search on an attribute. Defaults to `word_v4`.
+    /// The tokenizer to use for full-text search on an attribute. Defaults to `word_v4` for new
+    /// namespaces.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tokenizer: Option<Tokenizer>,
 }
@@ -3816,7 +3828,8 @@ impl FullTextSearchConfig {
         self
     }
 
-    /// The tokenizer to use for full-text search on an attribute. Defaults to `word_v4`.
+    /// The tokenizer to use for full-text search on an attribute. Defaults to `word_v4` for new
+    /// namespaces.
     pub fn tokenizer(mut self, tokenizer: impl Into<Tokenizer>) -> Self {
         self.tokenizer = Some(tokenizer.into());
         self
@@ -3954,31 +3967,48 @@ impl From<String> for Language {
     }
 }
 
-/// The tokenizer to use for full-text search on an attribute. Defaults to `word_v4`.
+/// The tokenizer to use for full-text search on an attribute. Defaults to `word_v4` for new
+/// namespaces.
 ///
 /// Converts from strings with [`From`], mapping values this version of the SDK doesn't know about to
 /// [`Tokenizer::Other`].
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[non_exhaustive]
 pub enum Tokenizer {
-    /// `pre_tokenized_array`
+    /// Tokenize text yourself. Only valid on `[]string` attributes, where each string is one token.
     #[serde(rename = "pre_tokenized_array")]
     PreTokenizedArray,
-    /// `word_v0`
+    /// Like `word_v1`, but discards emoji.
     #[serde(rename = "word_v0")]
     WordV0,
-    /// `word_v1`
+    /// Like `word_v2`, but treats ideographic characters as alphanumeric and classifies characters
+    /// by Unicode v10.0.
     #[serde(rename = "word_v1")]
     WordV1,
-    /// `word_v2`
+    /// Forms tokens from ideographic characters, runs of alphanumeric characters, and emoji,
+    /// classified by Unicode v16.0.
     #[serde(rename = "word_v2")]
     WordV2,
-    /// `word_v3`
+    /// Splits words using Unicode text segmentation rules (UAX
     #[serde(rename = "word_v3")]
     WordV3,
-    /// `word_v4`
+    /// Like `word_v3`, but faster and with fixes for some edge cases. The default for new
+    /// namespaces.
     #[serde(rename = "word_v4")]
     WordV4,
+    /// Splits text on whitespace, keeping punctuation in tokens. Doesn't support `stemming` or
+    /// `remove_stopwords`.
+    #[serde(rename = "whitespace")]
+    Whitespace,
+    /// Dictionary-based segmentation for Chinese.
+    #[serde(rename = "smartcn")]
+    Smartcn,
+    /// Dictionary-based segmentation for Japanese.
+    #[serde(rename = "kuromoji")]
+    Kuromoji,
+    /// Dictionary-based segmentation for Korean.
+    #[serde(rename = "nori")]
+    Nori,
     /// A value not known to this version of the SDK.
     #[serde(untagged)]
     Other(String),
@@ -3994,6 +4024,10 @@ impl Tokenizer {
             Self::WordV2 => "word_v2",
             Self::WordV3 => "word_v3",
             Self::WordV4 => "word_v4",
+            Self::Whitespace => "whitespace",
+            Self::Smartcn => "smartcn",
+            Self::Kuromoji => "kuromoji",
+            Self::Nori => "nori",
             Self::Other(value) => value,
         }
     }
@@ -4014,6 +4048,10 @@ impl From<&str> for Tokenizer {
             "word_v2" => Self::WordV2,
             "word_v3" => Self::WordV3,
             "word_v4" => Self::WordV4,
+            "whitespace" => Self::Whitespace,
+            "smartcn" => Self::Smartcn,
+            "kuromoji" => Self::Kuromoji,
+            "nori" => Self::Nori,
             other => Self::Other(other.to_owned()),
         }
     }
@@ -4169,7 +4207,9 @@ pub struct Query {
     /// Whether to include attributes in the response.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub include_attributes: Option<IncludeAttributes>,
-    /// Limits the documents returned by a query.
+    /// Limits the documents returned. Either a total, or an object that can also limit how many
+    /// documents share the same attribute values. With a model `rerank_by`, sets how many
+    /// candidates to retrieve before reranking.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<QueryLimit>,
     /// Number of documents to skip before returning results. Supported only in v2 queries with an
@@ -4179,7 +4219,7 @@ pub struct Query {
     /// How to rank the documents in the namespace.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rank_by: Option<RankBy>,
-    /// The number of results to return.
+    /// Alias for `limit.total`. The number of results to return.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub top_k: Option<u64>,
 }
@@ -4274,7 +4314,9 @@ impl Query {
         self
     }
 
-    /// Limits the documents returned by a query.
+    /// Limits the documents returned. Either a total, or an object that can also limit how many
+    /// documents share the same attribute values. With a model `rerank_by`, sets how many candidates to
+    /// retrieve before reranking.
     pub fn limit(mut self, limit: impl Into<QueryLimit>) -> Self {
         self.limit = Some(limit.into());
         self
@@ -4293,7 +4335,7 @@ impl Query {
         self
     }
 
-    /// The number of results to return.
+    /// Alias for `limit.total`. The number of results to return.
     pub fn top_k(mut self, top_k: u64) -> Self {
         self.top_k = Some(top_k);
         self
@@ -4353,9 +4395,9 @@ impl RerankLimit {
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum RerankBy {
-    /// Rerank with RRF.
+    /// Rerank with RRF, using the default parameters.
     Rrf {
-        /// Configuration options for RRF.
+        /// Configuration options for reciprocal rank fusion (RRF).
         params: Option<RrfParams>,
     },
     /// Rerank retrieved candidates with a model.
@@ -4364,12 +4406,12 @@ pub enum RerankBy {
 
 #[allow(deprecated)]
 impl RerankBy {
-    /// Rerank with RRF.
+    /// Rerank with RRF, using the default parameters.
     pub fn rrf() -> Self {
         Self::Rrf { params: None }
     }
 
-    /// Rerank with RRF.
+    /// Rerank with RRF, using the default parameters.
     ///
     /// Like [`RerankBy::rrf`], with `params`.
     pub fn rrf_with_params(params: impl Into<RrfParams>) -> Self {
@@ -4432,7 +4474,7 @@ impl From<RerankBy> for Value {
     }
 }
 
-/// Configuration options for RRF.
+/// Configuration options for reciprocal rank fusion (RRF).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[non_exhaustive]
 pub struct RrfParams {
@@ -4515,7 +4557,7 @@ pub struct MultiQueryResult {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct QueryPerformance {
-    /// the approximate number of documents in the namespace.
+    /// The approximate number of documents in the namespace.
     pub approx_namespace_size: u64,
     /// The ratio of cache hits to total cache lookups.
     pub cache_hit_ratio: f64,
@@ -4543,8 +4585,12 @@ pub struct QueryPerformance {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[non_exhaustive]
 pub struct SingleQueryResult {
+    /// One object per group, sorted by group key. Only present when both `aggregate_by` and
+    /// `group_by` are set.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub aggregation_groups: Vec<AggregationGroup>,
+    /// Maps the label of each aggregation in `aggregate_by` to its computed value. Only present
+    /// when `aggregate_by` is set without `group_by`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub aggregations: BTreeMap<String, Value>,
     /// The documents that matched the query, ordered by `rank_by`. Only present when `rank_by` is
@@ -4553,7 +4599,8 @@ pub struct SingleQueryResult {
     pub rows: Vec<Row>,
 }
 
-/// A single aggregation group.
+/// A single aggregation group: the attributes of its group key, plus the computed value of each
+/// aggregation, keyed by its label.
 pub type AggregationGroup = BTreeMap<String, Value>;
 
 /// A single document, in a row-based format.
@@ -4796,8 +4843,12 @@ pub struct QueryResult {
     pub billing: QueryBilling,
     /// The performance information for a query.
     pub performance: QueryPerformance,
+    /// One object per group, sorted by group key. Only present when both `aggregate_by` and
+    /// `group_by` are set.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub aggregation_groups: Vec<AggregationGroup>,
+    /// Maps the label of each aggregation in `aggregate_by` to its computed value. Only present
+    /// when `aggregate_by` is set without `group_by`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub aggregations: BTreeMap<String, Value>,
     /// The documents that matched the query, ordered by `rank_by`. Only present when `rank_by` is
@@ -4806,7 +4857,7 @@ pub struct QueryResult {
     pub rows: Vec<Row>,
 }
 
-/// The response to a successful cache warm request.
+/// The response to a successful recall evaluation.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct RecallResponse {
@@ -4956,7 +5007,8 @@ impl AttributeSchemaDrop {
 /// The updated schema for the namespace.
 pub type UpdateSchemaResponse = BTreeMap<String, AttributeSchemaConfig>;
 
-/// The namespace to create an instant, copy-on-write clone of.
+/// Creates an instant, copy-on-write clone of another namespace. The destination namespace must be
+/// empty. After branching, writes to either namespace don't affect the other.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 #[non_exhaustive]
@@ -5015,7 +5067,9 @@ impl From<&str> for BranchFromNamespaceConfig {
     }
 }
 
-/// The namespace to copy documents from.
+/// Copies all documents from another namespace into this one. The destination namespace must be
+/// empty. Either the name of a namespace in the same organization and region, or a configuration
+/// object to copy from another organization or region.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 #[non_exhaustive]
@@ -5051,10 +5105,12 @@ impl From<CopyFromNamespaceConfig> for CopyFromNamespaceParams {
 pub struct CopyFromNamespaceConfig {
     /// The namespace to copy documents from.
     pub source_namespace: String,
-    /// (Optional) An API key for the organization containing the source namespace
+    /// (Optional) An API key for the organization containing the source namespace. Omit to copy
+    /// from the same organization.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_api_key: Option<String>,
-    /// (Optional) The region of the source namespace.
+    /// (Optional) The region of the source namespace, e.g. `aws-us-east-1`. Omit to copy from the
+    /// same region.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_region: Option<String>,
 }
@@ -5069,13 +5125,15 @@ impl CopyFromNamespaceConfig {
         }
     }
 
-    /// (Optional) An API key for the organization containing the source namespace
+    /// (Optional) An API key for the organization containing the source namespace. Omit to copy from
+    /// the same organization.
     pub fn source_api_key(mut self, source_api_key: impl Into<String>) -> Self {
         self.source_api_key = Some(source_api_key.into());
         self
     }
 
-    /// (Optional) The region of the source namespace.
+    /// (Optional) The region of the source namespace, e.g. `aws-us-east-1`. Omit to copy from the same
+    /// region.
     pub fn source_region(mut self, source_region: impl Into<String>) -> Self {
         self.source_region = Some(source_region.into());
         self
@@ -5107,12 +5165,15 @@ impl From<&str> for CopyFromNamespaceConfig {
     }
 }
 
-/// Sets the attributes in `patch` on every document that matches `filters`.
+/// Sets the attributes in `patch` on every document that matches `filters`. Applied after
+/// `delete_by_filter` but before any other write operations in the same request.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct PatchByFilter {
     /// Filter by attributes. Same syntax as the query endpoint.
     pub filters: Filter,
+    /// The attributes to set on each matching document, mapped to their new values. Vector
+    /// attributes and embedding sources can't be patched.
     pub patch: BTreeMap<String, Value>,
 }
 
@@ -5139,7 +5200,7 @@ impl PatchByFilter {
 pub struct Columns {
     /// The IDs of the documents.
     pub id: Vec<Id>,
-    /// The vector embeddings of the documents.
+    /// The vector embeddings of the documents, one per document.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vector: Option<ColumnsVector>,
     /// Properties not covered by the fields above.
@@ -5157,7 +5218,7 @@ impl Columns {
         }
     }
 
-    /// The vector embeddings of the documents.
+    /// The vector embeddings of the documents, one per document.
     ///
     /// A list adds to a list already set, rather than replacing it.
     pub fn vector(mut self, vector: impl Into<ColumnsVector>) -> Self {
@@ -5231,7 +5292,7 @@ impl Columns {
     }
 }
 
-/// The vector embeddings of the documents.
+/// The vector embeddings of the documents, one per document.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 #[non_exhaustive]
