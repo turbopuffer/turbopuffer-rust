@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.1.0](https://github.com/turbopuffer/turbopuffer-rust/compare/v0.1.0-beta.2...v0.1.0) (2026-12-14)
+
+
+### Features
+
+* docs: document avg, min, and max aggregates ([1634611](https://github.com/turbopuffer/turbopuffer-rust/commit/1634611ef76b7123956030480f3aca07e76942f7))
+* docs: document the ApproxPercentile aggregate ([04248a1](https://github.com/turbopuffer/turbopuffer-rust/commit/04248a123ede95dfea0e809b818bf8bbfb2d4b8a))
+* openapi: add encryption_context to customer-managed encryption ([4cd974b](https://github.com/turbopuffer/turbopuffer-rust/commit/4cd974b38a5f8af2ca61c3b378edbaceb534af19))
+* spec: add last_write_at, defaults, and the delete 404 ([8b70dc9](https://github.com/turbopuffer/turbopuffer-rust/commit/8b70dc97d652474493a032aee776a6f4aaa50096))
+* spec: split query consistency into strong and eventual variants ([1234b31](https://github.com/turbopuffer/turbopuffer-rust/commit/1234b317b3deaa04748a17f5c834735cc49cbda5))
+* tpuf-engine: add max_staleness_seconds to eventual consistency ([0b99096](https://github.com/turbopuffer/turbopuffer-rust/commit/0b990968cdd252ea119c55e513219c87f4d39ab1))
+
+
+### Bug Fixes
+
+* preserve request headers during async polling ([#25](https://github.com/turbopuffer/turbopuffer-rust/issues/25)) ([c91ed46](https://github.com/turbopuffer/turbopuffer-rust/commit/c91ed4658a3d358e759beec48cf1bc55ad90bcce))
+
+
+### Chores
+
+* graduate from beta to stable releases ([#26](https://github.com/turbopuffer/turbopuffer-rust/issues/26)) ([c66dda0](https://github.com/turbopuffer/turbopuffer-rust/commit/c66dda0dc6d5611a7a8fc1aee20d081773b1a974))
+
 ## [0.1.0-beta.2](https://github.com/turbopuffer/turbopuffer-rust/compare/v0.1.0-beta.1...v0.1.0-beta.2) (2026-10-27)
 
 
