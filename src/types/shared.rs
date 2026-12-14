@@ -9,6 +9,6 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct NamespaceSummary {
-    /// The namespace ID.
+    /// The name of the namespace.
     pub id: String,
 }
