@@ -146,6 +146,83 @@ pub struct WritePerformance {
     pub embedding_tokens: Option<u64>,
 }
 
+/// The response to a request to cancel a copy.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+#[allow(clippy::large_enum_variant)]
+pub enum CopyFromNamespaceCancellation {
+    /// The original copy token. Use it to poll for the final result.
+    #[serde(rename = "token")]
+    Accepted(String),
+    /// The cancellation request had no effect.
+    #[serde(rename = "status")]
+    Finished(CopyFromNamespaceCancellationFinished),
+}
+
+impl From<String> for CopyFromNamespaceCancellation {
+    fn from(value: String) -> Self {
+        Self::Accepted(value)
+    }
+}
+
+impl From<&str> for CopyFromNamespaceCancellation {
+    fn from(value: &str) -> Self {
+        Self::Accepted(value.to_owned())
+    }
+}
+
+impl From<CopyFromNamespaceCancellationFinished> for CopyFromNamespaceCancellation {
+    fn from(value: CopyFromNamespaceCancellationFinished) -> Self {
+        Self::Finished(value)
+    }
+}
+
+/// The cancellation request had no effect.
+///
+/// Converts from strings with [`From`], mapping values this version of the SDK doesn't know about to
+/// [`CopyFromNamespaceCancellationFinished::Other`].
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[non_exhaustive]
+pub enum CopyFromNamespaceCancellationFinished {
+    /// `OK`
+    #[serde(rename = "OK")]
+    Ok,
+    /// A value not known to this version of the SDK.
+    #[serde(untagged)]
+    Other(String),
+}
+
+impl CopyFromNamespaceCancellationFinished {
+    /// The value's representation in the API.
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::Ok => "OK",
+            Self::Other(value) => value,
+        }
+    }
+}
+
+impl std::fmt::Display for CopyFromNamespaceCancellationFinished {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl From<&str> for CopyFromNamespaceCancellationFinished {
+    fn from(value: &str) -> Self {
+        match value {
+            "OK" => Self::Ok,
+            other => Self::Other(other.to_owned()),
+        }
+    }
+}
+
+impl From<String> for CopyFromNamespaceCancellationFinished {
+    fn from(value: String) -> Self {
+        Self::from(value.as_str())
+    }
+}
+
 /// The encryption configuration for a namespace.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "mode")]
