@@ -291,12 +291,14 @@ pub enum AggregateBy {
     },
     /// The unique non-null values of the given attribute, sorted.
     Distinct {
-        /// The name of the attribute (must be a scalar type), or an expression.
+        /// The name of the attribute (must be a scalar type other than `bytes`: `string`, `int`,
+        /// `uint`, `float`, `bool`, `uuid`, or `datetime`), or an expression.
         attr: Box<AggregateExpr>,
     },
     /// Count the unique non-null values of the given attribute.
     CountDistinct {
-        /// The name of the attribute (must be a scalar type), or an expression.
+        /// The name of the attribute (must be a scalar type other than `bytes`: `string`, `int`,
+        /// `uint`, `float`, `bool`, `uuid`, or `datetime`), or an expression.
         attr: Box<AggregateExpr>,
     },
 }
