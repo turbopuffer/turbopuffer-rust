@@ -289,6 +289,16 @@ pub enum AggregateBy {
         /// The quantile to estimate, between 0 and 1 (e.g. 0.99 for p99).
         quantile: f64,
     },
+    /// The unique non-null values of the given attribute, sorted.
+    Distinct {
+        /// The name of the attribute (must be a scalar type), or an expression.
+        attr: Box<AggregateExpr>,
+    },
+    /// Count the unique non-null values of the given attribute.
+    CountDistinct {
+        /// The name of the attribute (must be a scalar type), or an expression.
+        attr: Box<AggregateExpr>,
+    },
 }
 
 #[allow(deprecated)]
@@ -340,6 +350,20 @@ impl AggregateBy {
             quantile,
         }
     }
+
+    /// The unique non-null values of the given attribute, sorted.
+    pub fn distinct(attr: impl Into<AggregateExpr>) -> Self {
+        Self::Distinct {
+            attr: Box::new(attr.into()),
+        }
+    }
+
+    /// Count the unique non-null values of the given attribute.
+    pub fn count_distinct(attr: impl Into<AggregateExpr>) -> Self {
+        Self::CountDistinct {
+            attr: Box::new(attr.into()),
+        }
+    }
 }
 
 #[allow(deprecated)]
@@ -354,6 +378,8 @@ impl Serialize for AggregateBy {
             Self::ApproxPercentile { attr, quantile } => {
                 ("ApproxPercentile", attr, quantile).serialize(serializer)
             }
+            Self::Distinct { attr } => ("Distinct", attr).serialize(serializer),
+            Self::CountDistinct { attr } => ("CountDistinct", attr).serialize(serializer),
         }
     }
 }
@@ -390,6 +416,16 @@ impl<'de> Deserialize<'de> for AggregateBy {
                 (decode_element(&elements[1]), decode_element(&elements[2]))
             {
                 return Ok(Self::ApproxPercentile { attr, quantile });
+            }
+        }
+        if let Some(elements) = tuple_elements(&value, 2, &[(0, "Distinct")]) {
+            if let Some(attr) = decode_element(&elements[1]) {
+                return Ok(Self::Distinct { attr });
+            }
+        }
+        if let Some(elements) = tuple_elements(&value, 2, &[(0, "CountDistinct")]) {
+            if let Some(attr) = decode_element(&elements[1]) {
+                return Ok(Self::CountDistinct { attr });
             }
         }
         Err(serde::de::Error::custom(format!(
@@ -5958,6 +5994,40 @@ mod tests {
                         ["DateTrunc", "second", ["DateTrunc", "second", "string"]]
                     ],
                     0.75
+                ]),
+            ),
+            (
+                AggregateBy::distinct(AggregateExpr::date_trunc(
+                    DateUnit::Second,
+                    AggregateExpr::date_trunc(
+                        DateUnit::Second,
+                        AggregateExpr::date_trunc(DateUnit::Second, AggregateExpr::attr("string")),
+                    ),
+                )),
+                json!([
+                    "Distinct",
+                    [
+                        "DateTrunc",
+                        "second",
+                        ["DateTrunc", "second", ["DateTrunc", "second", "string"]]
+                    ]
+                ]),
+            ),
+            (
+                AggregateBy::count_distinct(AggregateExpr::date_trunc(
+                    DateUnit::Second,
+                    AggregateExpr::date_trunc(
+                        DateUnit::Second,
+                        AggregateExpr::date_trunc(DateUnit::Second, AggregateExpr::attr("string")),
+                    ),
+                )),
+                json!([
+                    "CountDistinct",
+                    [
+                        "DateTrunc",
+                        "second",
+                        ["DateTrunc", "second", ["DateTrunc", "second", "string"]]
+                    ]
                 ]),
             ),
         ];
