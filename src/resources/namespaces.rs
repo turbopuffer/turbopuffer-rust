@@ -58,7 +58,9 @@ impl Namespace {
 }
 
 impl Namespace {
-    /// Creates an instant, copy-on-write clone of a namespace.
+    /// Create an instant, copy-on-write clone of a namespace. See
+    /// <https://turbopuffer.com/docs/branching>.
+    ///
     ///
     /// `POST /v2/namespaces/{namespace}`
     pub fn branch_from(&self, source_namespace: impl Into<String>) -> BranchFromRequest {
@@ -69,7 +71,9 @@ impl Namespace {
         )
     }
 
-    /// Copy all documents from another namespace into this one.
+    /// Copy all documents from another namespace into this one. See
+    /// <https://turbopuffer.com/docs/write#param-copy_from_namespace>.
+    ///
     ///
     /// `POST /v2/namespaces/{namespace}`
     pub fn copy_from(&self, source_namespace: impl Into<String>) -> CopyFromRequest {
@@ -80,7 +84,9 @@ impl Namespace {
         )
     }
 
-    /// Delete namespace.
+    /// Delete a namespace and all of its documents. This can't be undone. See
+    /// <https://turbopuffer.com/docs/delete-namespace>.
+    ///
     ///
     /// `DELETE /v2/namespaces/{namespace}`
     pub fn delete_all(&self) -> DeleteAllRequest {
@@ -94,7 +100,9 @@ impl Namespace {
         ExplainQueryRequest::new(self.client.clone(), self.namespace.clone())
     }
 
-    /// Signal turbopuffer to prepare for low-latency requests.
+    /// Signal turbopuffer to prepare for low-latency requests. See
+    /// <https://turbopuffer.com/docs/warm-cache>.
+    ///
     ///
     /// `GET /v1/namespaces/{namespace}/hint_cache_warm`
     pub fn hint_cache_warm(&self) -> HintCacheWarmRequest {
@@ -114,14 +122,18 @@ impl Namespace {
         ListOperationsRequest::new(self.client.clone(), self.namespace.clone())
     }
 
-    /// Get metadata about a namespace.
+    /// Get metadata about a namespace. See <https://turbopuffer.com/docs/metadata>.
+    ///
     ///
     /// `GET /v2/namespaces/{namespace}/metadata`
     pub fn metadata(&self) -> MetadataRequest {
         MetadataRequest::new(self.client.clone(), self.namespace.clone())
     }
 
-    /// Issue multiple concurrent queries filter or search documents.
+    /// Run multiple queries against a namespace concurrently, such as for a hybrid search. Returns each
+    /// query's results separately, or a single combined list when `rerank_by` is set. See
+    /// <https://turbopuffer.com/docs/query#multi-queries>.
+    ///
     ///
     /// `POST /v2/namespaces/{namespace}/query`
     pub fn multi_query(
@@ -135,28 +147,36 @@ impl Namespace {
         )
     }
 
-    /// Retrieve the current status of a copy operation.
+    /// Retrieve the current status of a copy operation. See
+    /// <https://turbopuffer.com/docs/api-overview#asynchronous-requests>.
+    ///
     ///
     /// `GET /v1/namespaces/{namespace}/operations/{token}`
     pub fn poll_copy_from(&self, token: impl Into<String>) -> PollCopyFromRequest {
         PollCopyFromRequest::new(self.client.clone(), self.namespace.clone(), token.into())
     }
 
-    /// Query, filter, full-text search and vector search documents.
+    /// Query, filter, full-text search and vector search documents. See
+    /// <https://turbopuffer.com/docs/query>.
+    ///
     ///
     /// `POST /v2/namespaces/{namespace}/query`
     pub fn query(&self) -> QueryRequest {
         QueryRequest::new(self.client.clone(), self.namespace.clone())
     }
 
-    /// Evaluate recall.
+    /// Evaluate recall. Runs a sample of approximate nearest neighbor (ANN) searches alongside
+    /// exhaustive searches for the same query vectors, and reports how many of the true nearest
+    /// neighbors the ANN searches found. See <https://turbopuffer.com/docs/recall>.
+    ///
     ///
     /// `POST /v1/namespaces/{namespace}/_debug/recall`
     pub fn recall(&self) -> RecallRequest {
         RecallRequest::new(self.client.clone(), self.namespace.clone())
     }
 
-    /// Get namespace schema.
+    /// Get namespace schema. See <https://turbopuffer.com/docs/schema>.
+    ///
     ///
     /// `GET /v1/namespaces/{namespace}/schema`
     pub fn schema(&self) -> SchemaRequest {
@@ -164,7 +184,8 @@ impl Namespace {
     }
 
     /// Start copying all documents from another namespace into this one. Returns an operation token
-    /// without waiting for the copy to finish. Use the token to poll for progress and the result.
+    /// without waiting for the copy to finish. Use the token to poll for progress and the result. See
+    /// <https://turbopuffer.com/docs/api-overview#asynchronous-requests>.
     ///
     ///
     /// `POST /v2/namespaces/{namespace}/async`
@@ -176,14 +197,17 @@ impl Namespace {
         )
     }
 
-    /// Update metadata configuration for a namespace.
+    /// Update metadata configuration for a namespace. See
+    /// <https://turbopuffer.com/docs/metadata#change-metadata>.
+    ///
     ///
     /// `PATCH /v1/namespaces/{namespace}/metadata`
     pub fn update_metadata(&self) -> UpdateMetadataRequest {
         UpdateMetadataRequest::new(self.client.clone(), self.namespace.clone())
     }
 
-    /// Update namespace schema.
+    /// Update namespace schema. See <https://turbopuffer.com/docs/schema#change-the-schema>.
+    ///
     ///
     /// `POST /v1/namespaces/{namespace}/schema`
     pub fn update_schema(
@@ -200,7 +224,8 @@ impl Namespace {
         )
     }
 
-    /// Create, update, or delete documents.
+    /// Create, update, or delete documents. See <https://turbopuffer.com/docs/write>.
+    ///
     ///
     /// `POST /v2/namespaces/{namespace}`
     pub fn write(&self) -> WriteRequest {
@@ -348,13 +373,15 @@ impl CopyFromRequest {
         self
     }
 
-    /// (Optional) An API key for the organization containing the source namespace
+    /// (Optional) An API key for the organization containing the source namespace. Omit to copy from
+    /// the same organization.
     pub fn source_api_key(mut self, source_api_key: impl Into<String>) -> Self {
         self.body.source_api_key = Some(source_api_key.into());
         self
     }
 
-    /// (Optional) The region of the source namespace.
+    /// (Optional) The region of the source namespace, e.g. `aws-us-east-1`. Omit to copy from the same
+    /// region.
     pub fn source_region(mut self, source_region: impl Into<String>) -> Self {
         self.body.source_region = Some(source_region.into());
         self
@@ -633,7 +660,9 @@ impl ExplainQueryRequest {
         self
     }
 
-    /// Limits the documents returned by a query.
+    /// Limits the documents returned. Either a total, or an object that can also limit how many
+    /// documents share the same attribute values. With a model `rerank_by`, sets how many candidates to
+    /// retrieve before reranking.
     pub fn limit(mut self, limit: impl Into<QueryLimit>) -> Self {
         self.body.limit = Some(limit.into());
         self
@@ -652,13 +681,13 @@ impl ExplainQueryRequest {
         self
     }
 
-    /// The number of results to return.
+    /// Alias for `limit.total`. The number of results to return.
     pub fn top_k(mut self, top_k: u64) -> Self {
         self.body.top_k = Some(top_k);
         self
     }
 
-    /// The encoding to use for vectors in the response.
+    /// The encoding to use for vectors in the response. Defaults to `float`.
     pub fn vector_encoding(mut self, vector_encoding: impl Into<VectorEncoding>) -> Self {
         self.body.vector_encoding = Some(vector_encoding.into());
         self
@@ -1060,7 +1089,7 @@ impl MultiQueryRequest {
         self
     }
 
-    /// The encoding to use for vectors in the response.
+    /// The encoding to use for vectors in the response. Defaults to `float`.
     pub fn vector_encoding(mut self, vector_encoding: impl Into<VectorEncoding>) -> Self {
         self.body.vector_encoding = Some(vector_encoding.into());
         self
@@ -1346,7 +1375,9 @@ impl QueryRequest {
         self
     }
 
-    /// Limits the documents returned by a query.
+    /// Limits the documents returned. Either a total, or an object that can also limit how many
+    /// documents share the same attribute values. With a model `rerank_by`, sets how many candidates to
+    /// retrieve before reranking.
     pub fn limit(mut self, limit: impl Into<QueryLimit>) -> Self {
         self.body.limit = Some(limit.into());
         self
@@ -1371,13 +1402,13 @@ impl QueryRequest {
         self
     }
 
-    /// The number of results to return.
+    /// Alias for `limit.total`. The number of results to return.
     pub fn top_k(mut self, top_k: u64) -> Self {
         self.body.top_k = Some(top_k);
         self
     }
 
-    /// The encoding to use for vectors in the response.
+    /// The encoding to use for vectors in the response. Defaults to `float`.
     pub fn vector_encoding(mut self, vector_encoding: impl Into<VectorEncoding>) -> Self {
         self.body.vector_encoding = Some(vector_encoding.into());
         self
@@ -1484,7 +1515,8 @@ impl RecallRequest {
         self
     }
 
-    /// The number of searches to run.
+    /// The number of searches to run. Defaults to 25 when `rank_by` is omitted. When `rank_by` is set,
+    /// omit `num` or set it to 1.
     pub fn num(mut self, num: u64) -> Self {
         self.body.num = Some(num);
         self
@@ -1683,13 +1715,15 @@ impl StartCopyFromRequest {
         self
     }
 
-    /// (Optional) An API key for the organization containing the source namespace
+    /// (Optional) An API key for the organization containing the source namespace. Omit to copy from
+    /// the same organization.
     pub fn source_api_key(mut self, source_api_key: impl Into<String>) -> Self {
         self.body.source_api_key = Some(source_api_key.into());
         self
     }
 
-    /// (Optional) The region of the source namespace.
+    /// (Optional) The region of the source namespace, e.g. `aws-us-east-1`. Omit to copy from the same
+    /// region.
     pub fn source_region(mut self, source_region: impl Into<String>) -> Self {
         self.body.source_region = Some(source_region.into());
         self
@@ -1997,7 +2031,8 @@ impl WriteRequest {
         }
     }
 
-    /// The namespace to create an instant, copy-on-write clone of.
+    /// Creates an instant, copy-on-write clone of another namespace. The destination namespace must be
+    /// empty. After branching, writes to either namespace don't affect the other.
     pub fn branch_from_namespace(
         mut self,
         branch_from_namespace: impl Into<BranchFromNamespaceParams>,
@@ -2006,7 +2041,9 @@ impl WriteRequest {
         self
     }
 
-    /// The namespace to copy documents from.
+    /// Copies all documents from another namespace into this one. The destination namespace must be
+    /// empty. Either the name of a namespace in the same organization and region, or a configuration
+    /// object to copy from another organization or region.
     pub fn copy_from_namespace(
         mut self,
         copy_from_namespace: impl Into<CopyFromNamespaceParams>,
@@ -2024,13 +2061,18 @@ impl WriteRequest {
         self
     }
 
-    /// The filter specifying which documents to delete.
+    /// Deletes every document that matches this filter. Uses the same syntax as `filters` in a query.
+    /// Applied before any other write operations in the same request. `delete_condition` doesn't apply
+    /// to it.
     pub fn delete_by_filter(mut self, delete_by_filter: impl Into<Filter>) -> Self {
         self.body.delete_by_filter = Some(delete_by_filter.into());
         self
     }
 
-    /// Allow partial completion when filter matches too many documents.
+    /// If `true`, a `delete_by_filter` that matches more than the maximum number of documents (see
+    /// <https://turbopuffer.com/docs/limits>) deletes up to that maximum, and sets `rows_remaining` in
+    /// the response if more documents may match. Repeat the request to delete the rest. If `false`,
+    /// such a request fails and deletes nothing.
     pub fn delete_by_filter_allow_partial(mut self, delete_by_filter_allow_partial: bool) -> Self {
         self.body.delete_by_filter_allow_partial = Some(delete_by_filter_allow_partial);
         self
@@ -2043,7 +2085,7 @@ impl WriteRequest {
         self
     }
 
-    /// Sets `deletes`.
+    /// The IDs of documents to delete.
     ///
     /// Adds to any items already set, rather than replacing them.
     pub fn deletes(mut self, deletes: impl IntoIterator<Item = impl Into<Id>>) -> Self {
@@ -2054,7 +2096,10 @@ impl WriteRequest {
         self
     }
 
-    /// Disables write throttling (HTTP 429 responses) during high-volume ingestion.
+    /// Disables write throttling (HTTP 429 responses) when a namespace's unindexed data exceeds its
+    /// limit, such as during initial data loading or bulk updates. While over the limit, strongly
+    /// consistent queries fail, so use eventual consistency instead, which searches only part of the
+    /// unindexed data.
     pub fn disable_backpressure(mut self, disable_backpressure: bool) -> Self {
         self.body.disable_backpressure = Some(disable_backpressure);
         self
@@ -2072,20 +2117,25 @@ impl WriteRequest {
         self
     }
 
-    /// Sets the attributes in `patch` on every document that matches `filters`.
+    /// Sets the attributes in `patch` on every document that matches `filters`. Applied after
+    /// `delete_by_filter` but before any other write operations in the same request.
     pub fn patch_by_filter(mut self, patch_by_filter: impl Into<PatchByFilter>) -> Self {
         self.body.patch_by_filter = Some(patch_by_filter.into());
         self
     }
 
-    /// Allow partial completion when filter matches too many documents.
+    /// If `true`, a `patch_by_filter` that matches more than the maximum number of documents (see
+    /// <https://turbopuffer.com/docs/limits>) patches up to that maximum, and sets `rows_remaining` in
+    /// the response if more documents may match. Repeat the request to patch the rest. If `false`, such
+    /// a request fails and patches nothing.
     pub fn patch_by_filter_allow_partial(mut self, patch_by_filter_allow_partial: bool) -> Self {
         self.body.patch_by_filter_allow_partial = Some(patch_by_filter_allow_partial);
         self
     }
 
-    /// A list of documents in columnar format. Each key is a column name, mapped to an array of values
-    /// for that column.
+    /// Documents to patch, in a columnar format. Like `upsert_columns`, but only the specified
+    /// attributes are written. Patches to IDs that don't exist are ignored. Vector attributes and
+    /// embedding sources can't be patched.
     pub fn patch_columns(mut self, patch_columns: impl Into<Columns>) -> Self {
         self.body.patch_columns = Some(patch_columns.into());
         self
@@ -2098,7 +2148,9 @@ impl WriteRequest {
         self
     }
 
-    /// Sets `patch_rows`.
+    /// Documents to patch, in a row-based format. Like `upsert_rows`, but only the specified attributes
+    /// are written. Patches to IDs that don't exist are ignored. Vector attributes and embedding
+    /// sources can't be patched.
     ///
     /// Adds to any items already set, rather than replacing them.
     pub fn patch_rows(mut self, patch_rows: impl IntoIterator<Item = impl Into<Row>>) -> Self {
@@ -2139,8 +2191,8 @@ impl WriteRequest {
         self
     }
 
-    /// A list of documents in columnar format. Each key is a column name, mapped to an array of values
-    /// for that column.
+    /// Documents to upsert, in a columnar format. Existing documents with matching IDs are overwritten
+    /// entirely. Use `patch_columns` to update only specific attributes.
     pub fn upsert_columns(mut self, upsert_columns: impl Into<Columns>) -> Self {
         self.body.upsert_columns = Some(upsert_columns.into());
         self
@@ -2153,7 +2205,10 @@ impl WriteRequest {
         self
     }
 
-    /// Sets `upsert_rows`.
+    /// Documents to upsert, in a row-based format. Each row has an `id` and any number of other
+    /// attributes. Existing documents with matching IDs are overwritten entirely. Use `patch_rows` to
+    /// update only specific attributes. If the namespace has vector attributes, every document must
+    /// include all of them.
     ///
     /// Adds to any items already set, rather than replacing them.
     pub fn upsert_rows(mut self, upsert_rows: impl IntoIterator<Item = impl Into<Row>>) -> Self {
