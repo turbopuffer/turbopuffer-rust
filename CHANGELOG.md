@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.2.0](https://github.com/turbopuffer/turbopuffer-rust/compare/v0.1.0...v0.2.0) (2026-12-15)
+
+
+### Features
+
+* add a decoder for base64 query vectors ([#28](https://github.com/turbopuffer/turbopuffer-rust/issues/28)) ([00852de](https://github.com/turbopuffer/turbopuffer-rust/commit/00852de92853ea67fcb3f17de7418388f38212d7))
+* Docs: Distinct and CountDistinct aggregate functions. ([5a011fe](https://github.com/turbopuffer/turbopuffer-rust/commit/5a011fe0ea36f36b7217b992561a6f6a8f8cd1ba))
+* docs: document expressions in aggregate_by and group_by ([8546bde](https://github.com/turbopuffer/turbopuffer-rust/commit/8546bded422c58ca1f1d8338247171296530876a))
+* spec: fill in and fix OpenAPI descriptions, and lint for missing ones ([6243300](https://github.com/turbopuffer/turbopuffer-rust/commit/62433002f4ee583bbdbb3c9c77a06b9549537dc3))
+
+
+### Bug Fixes
+
+* send the gzipped body when tracing connections ([7824d26](https://github.com/turbopuffer/turbopuffer-rust/commit/7824d26710d909ad378fab191cbf118ffef4e512))
+
 ## [0.1.0](https://github.com/turbopuffer/turbopuffer-rust/compare/v0.1.0-beta.2...v0.1.0) (2026-12-14)
 
 
