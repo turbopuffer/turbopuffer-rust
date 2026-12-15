@@ -20,6 +20,9 @@ pub use crate::error::{ApiError, ApiErrorKind, BuildError, Error, Result};
 pub use crate::resources::namespaces::Namespace;
 pub use crate::response::ApiResponse;
 
+// Hand-written exports.
+pub use crate::custom::vectors::{DecodeVectorError, VectorDtype, decode_vector};
+
 // Re-exported so that applications can use the exact versions this crate was built with, e.g. to configure a
 // `reqwest::Client` for `ClientBuilder::http_client`, to build JSON values with `serde_json::json!`, or to
 // work with datetime fields.
