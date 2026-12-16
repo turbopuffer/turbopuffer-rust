@@ -5399,6 +5399,9 @@ pub struct ErrorResponse {
     /// Always `"error"`.
     #[serde(default)]
     pub status: String,
+    /// A link to the docs page that explains the error. Only present on some errors.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub help_url: Option<String>,
 }
 
 /// The result of a query. With `aggregate_by`, `aggregations` maps each aggregation's label to its
