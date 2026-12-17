@@ -250,7 +250,7 @@ async fn namespaces_operations() {
         .and(path("/v1/namespaces/namespace/operations"))
         .and(query_param("cursor", "string"))
         .and(query_param("page_size", "3"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"operations":[{"token":"token","start_time":"2024-01-01T00:00:00Z","status":"running","type":"type","finish_time":"2024-01-01T00:00:00Z"}],"next_cursor":null})))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"operations":[{"token":"token","start_time":"2024-01-01T00:00:00Z","status":"running","type":"type","finish_time":"2024-01-01T00:00:00Z","progress":"progress"}],"next_cursor":null})))
         .mount(&server)
         .await;
 
@@ -274,9 +274,7 @@ async fn namespaces_poll_copy_from() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
         .and(path("/v1/namespaces/namespace/operations/token"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(
-            json!({"status":"running","start_time":"2024-01-01T00:00:00Z","progress":"progress"}),
-        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"status":"running","token":"token","start_time":"2024-01-01T00:00:00Z","type":"type","progress":"progress"})))
         .mount(&server)
         .await;
 
