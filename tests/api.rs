@@ -244,6 +244,32 @@ async fn namespaces_multi_query() {
 }
 
 #[tokio::test]
+async fn namespaces_operations() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/v1/namespaces/namespace/operations"))
+        .and(query_param("cursor", "string"))
+        .and(query_param("page_size", "3"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"operations":[{"token":"token","start_time":"2024-01-01T00:00:00Z","status":"running","type":"type","finish_time":"2024-01-01T00:00:00Z"}],"next_cursor":null})))
+        .mount(&server)
+        .await;
+
+    let result = client(&server)
+        .namespace("namespace")
+        .operations()
+        .cursor("string")
+        .page_size(3)
+        .send()
+        .await;
+    let response = match result {
+        Ok(response) => response,
+        Err(err) => panic!("{err}\nrequests received:\n{}", received(&server).await),
+    };
+    assert_eq!(response.items().len(), 1);
+    assert!(!response.has_next_page());
+}
+
+#[tokio::test]
 async fn namespaces_poll_copy_from() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
