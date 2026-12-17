@@ -244,6 +244,27 @@ async fn namespaces_multi_query() {
 }
 
 #[tokio::test]
+async fn namespaces_operation() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/v1/namespaces/namespace/operations/token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"token":"token","start_time":"2024-01-01T00:00:00Z","status":"running","type":"type","finish_time":"2024-01-01T00:00:00Z","progress":"progress","result":{"success":"value"}})))
+        .mount(&server)
+        .await;
+
+    let result = client(&server)
+        .namespace("namespace")
+        .operation("token")
+        .send()
+        .await;
+    let response = match result {
+        Ok(response) => response,
+        Err(err) => panic!("{err}\nrequests received:\n{}", received(&server).await),
+    };
+    let _ = response;
+}
+
+#[tokio::test]
 async fn namespaces_operations() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))

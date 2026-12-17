@@ -18,10 +18,10 @@ use crate::types::{
     AggregateBy, AttributeSchema, BranchFromNamespaceParams, Columns, CopyFromNamespaceOperation,
     CopyFromNamespaceParams, DeleteAllResponse, DistanceMetric, Encryption, ExplainQueryResponse,
     Expr, Filter, GroupBy, HintCacheWarmResponse, Id, IncludeAttributes, MultiQueryLimit,
-    MultiQueryResult, NamespaceMetadata, NamespaceMetadataPatchPinning, OperationSummary,
-    PatchByFilter, Query, QueryConfigConsistency, QueryLimit, QueryResult, RankBy, RecallResponse,
-    RerankBy, RerankModelParams, Row, SchemaResponse, ShardingConfig, StartCopyFromResponse,
-    UpdateSchemaResponse, VectorEncoding, WriteResult,
+    MultiQueryResult, NamespaceMetadata, NamespaceMetadataPatchPinning, Operation,
+    OperationSummary, PatchByFilter, Query, QueryConfigConsistency, QueryLimit, QueryResult,
+    RankBy, RecallResponse, RerankBy, RerankModelParams, Row, SchemaResponse, ShardingConfig,
+    StartCopyFromResponse, UpdateSchemaResponse, VectorEncoding, WriteResult,
 };
 
 #[allow(unused_imports)]
@@ -132,6 +132,15 @@ impl Namespace {
             self.namespace.clone(),
             queries.into_iter().map(Into::into).collect(),
         )
+    }
+
+    /// Retrieve the current status of an asynchronous operation and its result once it finishes. See
+    /// <https://turbopuffer.com/docs/operations>.
+    ///
+    ///
+    /// `GET /v1/namespaces/{namespace}/operations/{token}`
+    pub fn operation(&self, token: impl Into<String>) -> OperationRequest {
+        OperationRequest::new(self.client.clone(), self.namespace.clone(), token.into())
     }
 
     /// List running and recently finished asynchronous operations in a namespace, ordered by start
@@ -1006,6 +1015,79 @@ impl MultiQueryRequest {
 
 impl IntoFuture for MultiQueryRequest {
     type Output = Result<MultiQueryResult>;
+    type IntoFuture = Pin<Box<dyn Future<Output = Self::Output> + Send>>;
+
+    fn into_future(self) -> Self::IntoFuture {
+        Box::pin(self.send())
+    }
+}
+
+/// A request to [`Namespace::operation`](Namespace::operation).
+///
+/// Set optional parameters with the builder methods, then send it with [`send`](Self::send) or by
+/// `.await`ing it directly.
+#[derive(Debug, Clone)]
+#[must_use = "a request does nothing until it's sent with `.send()` or awaited"]
+pub struct OperationRequest {
+    client: Client,
+    namespace: String,
+    token: String,
+    options: RequestOptions,
+}
+
+impl OperationRequest {
+    pub(crate) fn new(client: Client, namespace: String, token: String) -> Self {
+        Self {
+            client,
+            namespace,
+            token,
+            options: RequestOptions::default(),
+        }
+    }
+
+    /// Overrides the client's timeout for this request.
+    pub fn timeout(mut self, timeout: Duration) -> Self {
+        self.options.timeout = Some(timeout);
+        self
+    }
+
+    /// Overrides the client's maximum number of retries for this request.
+    pub fn max_retries(mut self, max_retries: u32) -> Self {
+        self.options.max_retries = Some(max_retries);
+        self
+    }
+
+    /// Adds a header to this request.
+    pub fn header(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
+        self.options.headers.push((name.into(), value.into()));
+        self
+    }
+
+    fn into_parts(self) -> Result<(Client, ApiRequest)> {
+        let path = format!(
+            "/v1/namespaces/{}/operations/{}",
+            encode_path_segment("namespace", &self.namespace)?,
+            encode_path_segment("token", &self.token)?
+        );
+        let request = ApiRequest::new(Method::GET, path).options(self.options);
+        Ok((self.client, request))
+    }
+
+    /// Sends the request.
+    pub async fn send(self) -> Result<Operation> {
+        let (client, request) = self.into_parts()?;
+        client.execute(request).await
+    }
+
+    /// Sends the request, returning the response's data along with its status, headers, and request ID.
+    pub async fn send_with_response(self) -> Result<ApiResponse<Operation>> {
+        let (client, request) = self.into_parts()?;
+        client.execute_with_response(request).await
+    }
+}
+
+impl IntoFuture for OperationRequest {
+    type Output = Result<Operation>;
     type IntoFuture = Pin<Box<dyn Future<Output = Self::Output> + Send>>;
 
     fn into_future(self) -> Self::IntoFuture {
