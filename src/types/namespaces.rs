@@ -5498,16 +5498,18 @@ pub struct CopyFromNamespaceOperationRunning {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct CopyFromNamespaceOperationFinished {
-    /// The token to use when polling the operation.
-    pub token: String,
     /// The time at which the operation finished.
     pub finish_time: jiff::Timestamp,
     /// The result of the copy.
     pub result: CopyFromNamespaceOperationResult,
     /// The time at which the operation started.
     pub start_time: jiff::Timestamp,
+    /// The token to use when polling the operation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub token: Option<String>,
     /// The kind of operation identified by the token.
-    pub r#type: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r#type: Option<String>,
 }
 
 /// The result of a finished copy operation.
