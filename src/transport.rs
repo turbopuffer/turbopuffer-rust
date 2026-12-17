@@ -309,14 +309,14 @@ impl Client {
                 .request_builder(request, body.as_ref(), url.clone(), attempt, timeout)
                 .build()
             {
-                Ok(mut http_request) => {
-                    match observation.attempt_begin(&mut http_request, request.body.as_ref()) {
-                        Some(trace) => {
-                            crate::observer::traced(trace, inner.http.execute(http_request)).await
-                        }
-                        None => inner.http.execute(http_request).await,
+                Ok(mut http_request) => match observation
+                    .attempt_begin(&mut http_request, body.as_ref().map(|(body, _)| body))
+                {
+                    Some(trace) => {
+                        crate::observer::traced(trace, inner.http.execute(http_request)).await
                     }
-                }
+                    None => inner.http.execute(http_request).await,
+                },
                 Err(err) => Err(err),
             };
             let retry_after = match result {
@@ -840,6 +840,62 @@ mod tests {
                 serde_json::from_slice::<Value>(&received[1].body).unwrap(),
                 small
             );
+        }
+
+        #[tokio::test]
+        async fn sends_the_encoded_body_when_tracing_connections() {
+            struct Scoped;
+            struct Scope;
+            impl crate::observer::RequestObserver for Scoped {
+                fn start(
+                    &self,
+                    _info: &crate::observer::RequestInfo<'_>,
+                ) -> Option<Box<dyn crate::observer::RequestScope>> {
+                    Some(Box::new(Scope))
+                }
+            }
+            impl crate::observer::RequestScope for Scope {}
+
+            let server = MockServer::start().await;
+            Mock::given(path("/thing"))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "ok": true })))
+                .mount(&server)
+                .await;
+
+            // Traced connections send the body through a wrapper, which must wrap the body as encoded.
+            let mut client = Client::for_tests_observed(&server.uri(), std::sync::Arc::new(Scoped));
+            std::sync::Arc::get_mut(&mut client.inner)
+                .unwrap()
+                .compression = true;
+            assert!(
+                client
+                    .observe(&ApiRequest::new(reqwest::Method::GET, "/thing".to_owned()))
+                    .is_active()
+            );
+            let large = json!({ "text": "a".repeat(2 * crate::transport::MIN_GZIP_SIZE) });
+            let request = ApiRequest::new(reqwest::Method::POST, "/thing".to_owned())
+                .json(&large)
+                .unwrap();
+            let _: Value = client.execute(request).await.unwrap();
+
+            let received = &server.received_requests().await.unwrap()[0];
+            let gzipped = received
+                .headers
+                .get("content-encoding")
+                .is_some_and(|v| v == "gzip");
+            assert_eq!(gzipped, crate::transport::GZIP_REQUEST_BODIES);
+            let body = if gzipped {
+                let mut decompressed = Vec::new();
+                std::io::Read::read_to_end(
+                    &mut flate2::read::GzDecoder::new(&received.body[..]),
+                    &mut decompressed,
+                )
+                .unwrap();
+                decompressed
+            } else {
+                received.body.clone()
+            };
+            assert_eq!(serde_json::from_slice::<Value>(&body).unwrap(), large);
         }
 
         #[tokio::test]
