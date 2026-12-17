@@ -18,10 +18,10 @@ use crate::types::{
     AggregateBy, AttributeSchema, BranchFromNamespaceParams, Columns, CopyFromNamespaceOperation,
     CopyFromNamespaceParams, DeleteAllResponse, DistanceMetric, Encryption, ExplainQueryResponse,
     Expr, Filter, GroupBy, HintCacheWarmResponse, Id, IncludeAttributes, MultiQueryLimit,
-    MultiQueryResult, NamespaceMetadata, NamespaceMetadataPatchPinning, Operation,
-    OperationSummary, PatchByFilter, Query, QueryConfigConsistency, QueryLimit, QueryResult,
-    RankBy, RecallResponse, RerankBy, RerankModelParams, Row, SchemaResponse, ShardingConfig,
-    StartCopyFromResponse, UpdateSchemaResponse, VectorEncoding, WriteResult,
+    MultiQueryResult, NamespaceMetadata, NamespaceMetadataPatchPinning, Operation, PatchByFilter,
+    Query, QueryConfigConsistency, QueryLimit, QueryResult, RankBy, RecallResponse, RerankBy,
+    RerankModelParams, Row, SchemaResponse, ShardingConfig, StartCopyFromResponse,
+    UpdateSchemaResponse, VectorEncoding, WriteResult,
 };
 
 #[allow(unused_imports)]
@@ -144,8 +144,8 @@ impl Namespace {
     }
 
     /// List running and recently finished asynchronous operations in a namespace, ordered by start
-    /// time. Requires an API key with admin permissions. Poll an individual operation by token for its
-    /// result.
+    /// time. Requires an API key with admin permissions. The list omits the `result` field, even for
+    /// finished operations. Poll an individual operation by token for its result.
     ///
     ///
     /// `GET /v1/namespaces/{namespace}/operations`
@@ -1169,7 +1169,7 @@ impl OperationsRequest {
     }
 
     /// Sends the request, returning the first page of results.
-    pub async fn send(self) -> Result<CursorPage<OperationSummary>> {
+    pub async fn send(self) -> Result<CursorPage<Operation>> {
         let (client, request) = self.into_parts()?;
         crate::pagination::fetch_cursor_page(client, request, "cursor", parse_operations_page).await
     }
@@ -1178,7 +1178,7 @@ impl OperationsRequest {
     ///
     /// Consume it with [`futures::TryStreamExt`](https://docs.rs/futures/latest/futures/stream/trait.TryStreamExt.html),
     /// e.g. `while let Some(item) = stream.try_next().await? { ... }`.
-    pub fn into_stream(self) -> Paginator<OperationSummary> {
+    pub fn into_stream(self) -> Paginator<Operation> {
         match self.into_parts() {
             Ok((client, request)) => {
                 crate::pagination::cursor_stream(client, request, "cursor", parse_operations_page)
@@ -1189,7 +1189,7 @@ impl OperationsRequest {
 
     /// Returns a stream of every page of results, fetching pages as needed. Each page has the details of the response
     /// it came in, like its request ID.
-    pub fn into_page_stream(self) -> Paginator<CursorPage<OperationSummary>> {
+    pub fn into_page_stream(self) -> Paginator<CursorPage<Operation>> {
         match self.into_parts() {
             Ok((client, request)) => crate::pagination::cursor_page_stream(
                 client,
@@ -1203,7 +1203,7 @@ impl OperationsRequest {
 }
 
 impl IntoFuture for OperationsRequest {
-    type Output = Result<CursorPage<OperationSummary>>;
+    type Output = Result<CursorPage<Operation>>;
     type IntoFuture = Pin<Box<dyn Future<Output = Self::Output> + Send>>;
 
     fn into_future(self) -> Self::IntoFuture {
@@ -1212,13 +1212,11 @@ impl IntoFuture for OperationsRequest {
 }
 
 /// Parses a page of [`OperationsRequest`] results.
-fn parse_operations_page(
-    bytes: &[u8],
-) -> serde_json::Result<(Vec<OperationSummary>, Option<String>)> {
+fn parse_operations_page(bytes: &[u8]) -> serde_json::Result<(Vec<Operation>, Option<String>)> {
     #[derive(Deserialize)]
     struct Page {
         #[serde(rename = "operations", default)]
-        items: Vec<OperationSummary>,
+        items: Vec<Operation>,
         #[serde(rename = "next_cursor", default)]
         next_cursor: Option<String>,
     }
