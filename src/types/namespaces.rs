@@ -3935,6 +3935,74 @@ impl Default for HintCacheWarmResponse {
     }
 }
 
+/// A summary of an asynchronous operation in a namespace.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct OperationSummary {
+    /// The token to use when polling the operation.
+    pub token: String,
+    /// The time at which the operation started.
+    pub start_time: jiff::Timestamp,
+    /// The last recorded status. Finished operations may have succeeded or failed.
+    pub status: OperationSummaryStatus,
+    /// The kind of operation, such as copy_from_namespace or recall.
+    pub r#type: String,
+    /// The time at which the operation finished. Only present for finished operations.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finish_time: Option<jiff::Timestamp>,
+}
+
+/// The last recorded status. Finished operations may have succeeded or failed.
+///
+/// Converts from strings with [`From`], mapping values this version of the SDK doesn't know about to
+/// [`OperationSummaryStatus::Other`].
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[non_exhaustive]
+pub enum OperationSummaryStatus {
+    /// `running`
+    #[serde(rename = "running")]
+    Running,
+    /// `finished`
+    #[serde(rename = "finished")]
+    Finished,
+    /// A value not known to this version of the SDK.
+    #[serde(untagged)]
+    Other(String),
+}
+
+impl OperationSummaryStatus {
+    /// The value's representation in the API.
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::Running => "running",
+            Self::Finished => "finished",
+            Self::Other(value) => value,
+        }
+    }
+}
+
+impl std::fmt::Display for OperationSummaryStatus {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl From<&str> for OperationSummaryStatus {
+    fn from(value: &str) -> Self {
+        match value {
+            "running" => Self::Running,
+            "finished" => Self::Finished,
+            other => Self::Other(other.to_owned()),
+        }
+    }
+}
+
+impl From<String> for OperationSummaryStatus {
+    fn from(value: String) -> Self {
+        Self::from(value.as_str())
+    }
+}
+
 /// Metadata about a namespace: its schema, size, timestamps, index status, and configuration.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
