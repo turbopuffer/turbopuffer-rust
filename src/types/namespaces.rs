@@ -5339,6 +5339,10 @@ pub struct CopyFromNamespaceOperationRunning {
     /// change.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub progress: Option<String>,
+    /// A best-effort estimation of the percentage of work completed, from 0 to 100. May not be
+    /// present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress_percent: Option<f64>,
 }
 
 /// The copy has finished, successfully or not.
