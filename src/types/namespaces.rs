@@ -4783,6 +4783,10 @@ pub struct Query {
     /// candidates to retrieve before reranking.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<QueryLimit>,
+    /// Maximum vector distance for returned results (inclusive). Documents with a distance greater
+    /// than `max_distance` are excluded. Supported only in v2 vector queries.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_distance: Option<f64>,
     /// Number of documents to skip before returning results. Supported only in v2 queries with an
     /// explicit `rank_by` and `top_k` or `limit`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4890,6 +4894,13 @@ impl Query {
     /// retrieve before reranking.
     pub fn limit(mut self, limit: impl Into<QueryLimit>) -> Self {
         self.limit = Some(limit.into());
+        self
+    }
+
+    /// Maximum vector distance for returned results (inclusive). Documents with a distance greater than
+    /// `max_distance` are excluded. Supported only in v2 vector queries.
+    pub fn max_distance(mut self, max_distance: f64) -> Self {
+        self.max_distance = Some(max_distance);
         self
     }
 
