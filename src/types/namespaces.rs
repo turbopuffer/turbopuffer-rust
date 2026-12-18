@@ -5319,6 +5319,10 @@ pub struct Operation {
     /// field, and its format may change.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub progress: Option<String>,
+    /// An estimate of the percentage of work completed, from 0 to 100. Only some running operations
+    /// report this field. Check `status` to determine whether the operation has finished.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress_percent: Option<f64>,
     /// The result of the operation. Only included when polling a finished operation by token.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub result: Option<OperationResult>,
@@ -5468,6 +5472,10 @@ pub struct CopyFromNamespaceOperationRunning {
     /// change.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub progress: Option<String>,
+    /// A best-effort estimation of the percentage of work completed, from 0 to 100. May not be
+    /// present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress_percent: Option<f64>,
     /// The kind of operation identified by the token.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub r#type: Option<String>,

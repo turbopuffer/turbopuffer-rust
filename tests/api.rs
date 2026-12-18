@@ -248,7 +248,7 @@ async fn namespaces_operation() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
         .and(path("/v1/namespaces/namespace/operations/token"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"token":"token","start_time":"2024-01-01T00:00:00Z","status":"running","type":"type","finish_time":"2024-01-01T00:00:00Z","progress":"progress","result":{"success":"value"}})))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"token":"token","start_time":"2024-01-01T00:00:00Z","status":"running","type":"type","finish_time":"2024-01-01T00:00:00Z","progress":"progress","progress_percent":0.5,"result":{"success":"value"}})))
         .mount(&server)
         .await;
 
@@ -271,7 +271,7 @@ async fn namespaces_operations() {
         .and(path("/v1/namespaces/namespace/operations"))
         .and(query_param("cursor", "string"))
         .and(query_param("page_size", "3"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"operations":[{"token":"token","start_time":"2024-01-01T00:00:00Z","status":"running","type":"type","finish_time":"2024-01-01T00:00:00Z","progress":"progress","result":{"success":"value"}}],"next_cursor":null})))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"operations":[{"token":"token","start_time":"2024-01-01T00:00:00Z","status":"running","type":"type","finish_time":"2024-01-01T00:00:00Z","progress":"progress","progress_percent":0.5,"result":{"success":"value"}}],"next_cursor":null})))
         .mount(&server)
         .await;
 
@@ -295,7 +295,7 @@ async fn namespaces_poll_copy_from() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
         .and(path("/v1/namespaces/namespace/operations/token"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"status":"running","start_time":"2024-01-01T00:00:00Z","token":"token","progress":"progress","type":"type"})))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"status":"running","start_time":"2024-01-01T00:00:00Z","token":"token","progress":"progress","progress_percent":1.5,"type":"type"})))
         .mount(&server)
         .await;
 

@@ -134,8 +134,8 @@ impl Namespace {
         )
     }
 
-    /// Retrieve the current status of an asynchronous operation and its result once it finishes. See
-    /// <https://turbopuffer.com/docs/operations>.
+    /// Retrieve the current status of an asynchronous operation and its result once it finishes.
+    /// Requires an API key with the `read` role. See <https://turbopuffer.com/docs/operations>.
     ///
     ///
     /// `GET /v1/namespaces/{namespace}/operations/{token}`
