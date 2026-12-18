@@ -530,6 +530,8 @@ pub(crate) struct ExplainQueryBody {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) limit: Option<QueryLimit>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) max_distance: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) offset: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) rank_by: Option<RankBy>,
@@ -651,6 +653,13 @@ impl ExplainQueryRequest {
     /// retrieve before reranking.
     pub fn limit(mut self, limit: impl Into<QueryLimit>) -> Self {
         self.body.limit = Some(limit.into());
+        self
+    }
+
+    /// Maximum vector distance for returned results (inclusive). Documents with a distance greater than
+    /// `max_distance` are excluded. Supported only in v2 vector queries.
+    pub fn max_distance(mut self, max_distance: f64) -> Self {
+        self.body.max_distance = Some(max_distance);
         self
     }
 
@@ -1108,6 +1117,8 @@ pub(crate) struct QueryBody {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) limit: Option<QueryLimit>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) max_distance: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) offset: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) rank_by: Option<RankBy>,
@@ -1231,6 +1242,13 @@ impl QueryRequest {
     /// retrieve before reranking.
     pub fn limit(mut self, limit: impl Into<QueryLimit>) -> Self {
         self.body.limit = Some(limit.into());
+        self
+    }
+
+    /// Maximum vector distance for returned results (inclusive). Documents with a distance greater than
+    /// `max_distance` are excluded. Supported only in v2 vector queries.
+    pub fn max_distance(mut self, max_distance: f64) -> Self {
+        self.body.max_distance = Some(max_distance);
         self
     }
 
