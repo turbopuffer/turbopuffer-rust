@@ -91,6 +91,48 @@ async fn namespaces_branch_from() {
 }
 
 #[tokio::test]
+async fn namespaces_cancel_copy_from() {
+    let server = MockServer::start().await;
+    Mock::given(method("DELETE"))
+        .and(path("/v1/namespaces/namespace/operations/token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"token":"string"})))
+        .mount(&server)
+        .await;
+
+    let result = client(&server)
+        .namespace("namespace")
+        .cancel_copy_from("token")
+        .send()
+        .await;
+    let response = match result {
+        Ok(response) => response,
+        Err(err) => panic!("{err}\nrequests received:\n{}", received(&server).await),
+    };
+    let _ = response;
+}
+
+#[tokio::test]
+async fn namespaces_cancel_operation() {
+    let server = MockServer::start().await;
+    Mock::given(method("DELETE"))
+        .and(path("/v1/namespaces/namespace/operations/token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"token":"string"})))
+        .mount(&server)
+        .await;
+
+    let result = client(&server)
+        .namespace("namespace")
+        .cancel_operation("token")
+        .send()
+        .await;
+    let response = match result {
+        Ok(response) => response,
+        Err(err) => panic!("{err}\nrequests received:\n{}", received(&server).await),
+    };
+    let _ = response;
+}
+
+#[tokio::test]
 async fn namespaces_copy_from() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
