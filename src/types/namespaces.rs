@@ -5306,11 +5306,10 @@ impl<const N: usize> From<[f32; N]> for Vector {
 pub struct Operation {
     /// The token to use when polling the operation.
     pub token: String,
-    /// The time at which the operation started.
-    pub start_time: jiff::Timestamp,
     /// The last recorded status. Finished operations may have succeeded or failed.
     pub status: OperationStatus,
-    /// The kind of operation, such as copy_from_namespace or recall.
+    /// The kind of operation, such as copy_from_namespace or recall. New types may be added in the
+    /// future.
     pub r#type: String,
     /// The time at which the operation finished. Only present for finished operations.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -5326,6 +5325,9 @@ pub struct Operation {
     /// The result of the operation. Only included when polling a finished operation by token.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub result: Option<OperationResult>,
+    /// The time at which the operation started.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_time: Option<jiff::Timestamp>,
 }
 
 /// The last recorded status. Finished operations may have succeeded or failed.
@@ -5476,7 +5478,7 @@ pub struct CopyFromNamespaceOperationRunning {
     /// present.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub progress_percent: Option<f64>,
-    /// The kind of operation identified by the token.
+    /// The kind of operation. Always copy_from_namespace for copies.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub r#type: Option<String>,
 }
@@ -5494,7 +5496,7 @@ pub struct CopyFromNamespaceOperationFinished {
     /// The token to use when polling the operation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub token: Option<String>,
-    /// The kind of operation identified by the token.
+    /// The kind of operation. Always copy_from_namespace for copies.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub r#type: Option<String>,
 }
