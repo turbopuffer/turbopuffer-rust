@@ -14,14 +14,13 @@ use crate::error::Result;
 use crate::response::ApiResponse;
 use crate::transport::{ApiRequest, RequestOptions, encode_path_segment};
 use crate::types::{
-    AggregateBy, AttributeSchema, BranchFromNamespaceParams, Columns,
-    CopyFromNamespaceCancellation, CopyFromNamespaceOperation, CopyFromNamespaceParams,
-    DeleteAllResponse, DistanceMetric, Encryption, ExplainQueryResponse, Expr, Filter, GroupBy,
-    HintCacheWarmResponse, Id, IncludeAttributes, MultiQueryLimit, MultiQueryResult,
-    NamespaceMetadata, NamespaceMetadataPatchPinning, PatchByFilter, Query, QueryConfigConsistency,
-    QueryLimit, QueryResult, RankBy, RecallResponse, RerankBy, RerankModelParams, Row,
-    SchemaResponse, ShardingConfig, StartCopyFromResponse, UpdateSchemaResponse, VectorEncoding,
-    WriteResult,
+    AggregateBy, AttributeSchema, BranchFromNamespaceParams, Columns, CopyFromNamespaceOperation,
+    CopyFromNamespaceParams, DeleteAllResponse, DistanceMetric, Encryption, ExplainQueryResponse,
+    Expr, Filter, GroupBy, HintCacheWarmResponse, Id, IncludeAttributes, MultiQueryLimit,
+    MultiQueryResult, NamespaceMetadata, NamespaceMetadataPatchPinning, OperationCancellation,
+    PatchByFilter, Query, QueryConfigConsistency, QueryLimit, QueryResult, RankBy, RecallResponse,
+    RerankBy, RerankModelParams, Row, SchemaResponse, ShardingConfig, StartCopyFromResponse,
+    UpdateSchemaResponse, VectorEncoding, WriteResult,
 };
 
 #[allow(unused_imports)]
@@ -71,16 +70,29 @@ impl Namespace {
         )
     }
 
-    /// Request cancellation of an asynchronous copy. Only `copy_from_namespace` supports cancellation.
-    /// Requires write access to the destination namespace. Poll with the same token to check the
-    /// outcome. A cancelled copy has `result.error.status_code` set to 410. The copy can still succeed
-    /// if it finishes before cancellation takes effect. Cancellation does not undo committed writes or
-    /// their charges.
+    /// Request cancellation of an asynchronous copy. Only `copy_from_namespace` supports cancellation
+    /// currently. Requires write access to the destination namespace. Poll with the same token to check
+    /// the outcome. A cancelled copy has `result.error.status_code` set to 410. The copy can still
+    /// succeed if it finishes before cancellation takes effect. Cancellation does not undo committed
+    /// writes or their charges.
     ///
     ///
     /// `DELETE /v1/namespaces/{namespace}/operations/{token}`
     pub fn cancel_copy_from(&self, token: impl Into<String>) -> CancelCopyFromRequest {
         CancelCopyFromRequest::new(self.client.clone(), self.namespace.clone(), token.into())
+    }
+
+    /// Request cancellation of an asynchronous operation. Requires write access to the namespace.
+    /// Currently, only `copy_from_namespace` supports cancellation. Other operation types return HTTP
+    /// 400. The operation can finish before cancellation takes effect. Poll with the same token until
+    /// `status` is `finished`. If the operation was cancelled, `result.error.status_code` is 410.
+    /// Cancellation does not undo committed writes or their charges. See
+    /// <https://turbopuffer.com/docs/api-overview#cancelling-an-operation>.
+    ///
+    ///
+    /// `DELETE /v1/namespaces/{namespace}/operations/{token}`
+    pub fn cancel_operation(&self, token: impl Into<String>) -> CancelOperationRequest {
+        CancelOperationRequest::new(self.client.clone(), self.namespace.clone(), token.into())
     }
 
     /// Copy all documents from another namespace into this one. See
@@ -367,20 +379,93 @@ impl CancelCopyFromRequest {
     }
 
     /// Sends the request.
-    pub async fn send(self) -> Result<CopyFromNamespaceCancellation> {
+    pub async fn send(self) -> Result<OperationCancellation> {
         let (client, request) = self.into_parts()?;
         client.execute(request).await
     }
 
     /// Sends the request, returning the response's data along with its status, headers, and request ID.
-    pub async fn send_with_response(self) -> Result<ApiResponse<CopyFromNamespaceCancellation>> {
+    pub async fn send_with_response(self) -> Result<ApiResponse<OperationCancellation>> {
         let (client, request) = self.into_parts()?;
         client.execute_with_response(request).await
     }
 }
 
 impl IntoFuture for CancelCopyFromRequest {
-    type Output = Result<CopyFromNamespaceCancellation>;
+    type Output = Result<OperationCancellation>;
+    type IntoFuture = Pin<Box<dyn Future<Output = Self::Output> + Send>>;
+
+    fn into_future(self) -> Self::IntoFuture {
+        Box::pin(self.send())
+    }
+}
+
+/// A request to [`Namespace::cancel_operation`](Namespace::cancel_operation).
+///
+/// Set optional parameters with the builder methods, then send it with [`send`](Self::send) or by
+/// `.await`ing it directly.
+#[derive(Debug, Clone)]
+#[must_use = "a request does nothing until it's sent with `.send()` or awaited"]
+pub struct CancelOperationRequest {
+    client: Client,
+    namespace: String,
+    token: String,
+    options: RequestOptions,
+}
+
+impl CancelOperationRequest {
+    pub(crate) fn new(client: Client, namespace: String, token: String) -> Self {
+        Self {
+            client,
+            namespace,
+            token,
+            options: RequestOptions::default(),
+        }
+    }
+
+    /// Overrides the client's timeout for this request.
+    pub fn timeout(mut self, timeout: Duration) -> Self {
+        self.options.timeout = Some(timeout);
+        self
+    }
+
+    /// Overrides the client's maximum number of retries for this request.
+    pub fn max_retries(mut self, max_retries: u32) -> Self {
+        self.options.max_retries = Some(max_retries);
+        self
+    }
+
+    /// Adds a header to this request.
+    pub fn header(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
+        self.options.headers.push((name.into(), value.into()));
+        self
+    }
+
+    fn into_parts(self) -> Result<(Client, ApiRequest)> {
+        let path = format!(
+            "/v1/namespaces/{}/operations/{}",
+            encode_path_segment("namespace", &self.namespace)?,
+            encode_path_segment("token", &self.token)?
+        );
+        let request = ApiRequest::new(Method::DELETE, path).options(self.options);
+        Ok((self.client, request))
+    }
+
+    /// Sends the request.
+    pub async fn send(self) -> Result<OperationCancellation> {
+        let (client, request) = self.into_parts()?;
+        client.execute(request).await
+    }
+
+    /// Sends the request, returning the response's data along with its status, headers, and request ID.
+    pub async fn send_with_response(self) -> Result<ApiResponse<OperationCancellation>> {
+        let (client, request) = self.into_parts()?;
+        client.execute_with_response(request).await
+    }
+}
+
+impl IntoFuture for CancelOperationRequest {
+    type Output = Result<OperationCancellation>;
     type IntoFuture = Pin<Box<dyn Future<Output = Self::Output> + Send>>;
 
     fn into_future(self) -> Self::IntoFuture {

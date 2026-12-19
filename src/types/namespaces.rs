@@ -146,44 +146,44 @@ pub struct WritePerformance {
     pub embedding_tokens: Option<u64>,
 }
 
-/// The response to a request to cancel a copy.
+/// The response to a request to cancel an asynchronous operation.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 #[allow(clippy::large_enum_variant)]
-pub enum CopyFromNamespaceCancellation {
-    /// The original copy token. Use it to poll for the final result.
+pub enum OperationCancellation {
+    /// The original operation token. Use it to poll for the final result.
     #[serde(rename = "token")]
     Accepted(String),
-    /// The cancellation request had no effect.
+    /// The operation may have succeeded, failed, or been cancelled.
     #[serde(rename = "status")]
-    Finished(CopyFromNamespaceCancellationFinished),
+    Finished(OperationCancellationFinished),
 }
 
-impl From<String> for CopyFromNamespaceCancellation {
+impl From<String> for OperationCancellation {
     fn from(value: String) -> Self {
         Self::Accepted(value)
     }
 }
 
-impl From<&str> for CopyFromNamespaceCancellation {
+impl From<&str> for OperationCancellation {
     fn from(value: &str) -> Self {
         Self::Accepted(value.to_owned())
     }
 }
 
-impl From<CopyFromNamespaceCancellationFinished> for CopyFromNamespaceCancellation {
-    fn from(value: CopyFromNamespaceCancellationFinished) -> Self {
+impl From<OperationCancellationFinished> for OperationCancellation {
+    fn from(value: OperationCancellationFinished) -> Self {
         Self::Finished(value)
     }
 }
 
-/// The cancellation request had no effect.
+/// The operation may have succeeded, failed, or been cancelled.
 ///
 /// Converts from strings with [`From`], mapping values this version of the SDK doesn't know about to
-/// [`CopyFromNamespaceCancellationFinished::Other`].
+/// [`OperationCancellationFinished::Other`].
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[non_exhaustive]
-pub enum CopyFromNamespaceCancellationFinished {
+pub enum OperationCancellationFinished {
     /// `OK`
     #[serde(rename = "OK")]
     Ok,
@@ -192,7 +192,7 @@ pub enum CopyFromNamespaceCancellationFinished {
     Other(String),
 }
 
-impl CopyFromNamespaceCancellationFinished {
+impl OperationCancellationFinished {
     /// The value's representation in the API.
     pub fn as_str(&self) -> &str {
         match self {
@@ -202,13 +202,13 @@ impl CopyFromNamespaceCancellationFinished {
     }
 }
 
-impl std::fmt::Display for CopyFromNamespaceCancellationFinished {
+impl std::fmt::Display for OperationCancellationFinished {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.as_str())
     }
 }
 
-impl From<&str> for CopyFromNamespaceCancellationFinished {
+impl From<&str> for OperationCancellationFinished {
     fn from(value: &str) -> Self {
         match value {
             "OK" => Self::Ok,
@@ -217,7 +217,7 @@ impl From<&str> for CopyFromNamespaceCancellationFinished {
     }
 }
 
-impl From<String> for CopyFromNamespaceCancellationFinished {
+impl From<String> for OperationCancellationFinished {
     fn from(value: String) -> Self {
         Self::from(value.as_str())
     }
