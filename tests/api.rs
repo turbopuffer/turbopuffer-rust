@@ -141,7 +141,7 @@ async fn namespaces_explain_query() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .and(path("/v2/namespaces/namespace/explain_query"))
-        .and(body_json(json!({"aggregate_by":{"key":["Count"]},"compute_attributes":{"key":["Embed","value",{}]},"consistency":{"level":"strong"},"distance_metric":"cosine_distance","exclude_attributes":["string"],"filters":["attr","Eq","value"],"group_by":["string"],"include_attributes":true,"limit":3,"max_distance":0.5,"offset":3,"rank_by":["attr","ANN",[0.5]],"top_k":3,"vector_encoding":"float"})))
+        .and(body_json(json!({"aggregate_by":{"key":["Count"]},"compute_attributes":{"key":["Embed","value",{}]},"consistency":{"level":"strong"},"distance_metric":"cosine_distance","exclude_attributes":["string"],"filters":["attr","Eq","value"],"group_by":["string"],"include_attributes":true,"limit":3,"offset":3,"rank_by":["attr","ANN",[0.5]],"top_k":3,"vector_encoding":"float"})))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({"plan_text":"plan_text"})))
         .mount(&server)
         .await;
@@ -158,7 +158,6 @@ async fn namespaces_explain_query() {
         .group_by([GroupBy::attr("string")])
         .include_attributes(true)
         .limit(3)
-        .max_distance(0.5)
         .offset(3)
         .rank_by(RankBy::ann("attr", [0.5]))
         .top_k(3)
@@ -270,7 +269,7 @@ async fn namespaces_query() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .and(path("/v2/namespaces/namespace/query"))
-        .and(body_json(json!({"aggregate_by":{"key":["Count"]},"compute_attributes":{"key":["Embed","value",{}]},"consistency":{"level":"strong"},"distance_metric":"cosine_distance","exclude_attributes":["string"],"filters":["attr","Eq","value"],"group_by":["string"],"include_attributes":true,"limit":3,"max_distance":0.5,"offset":3,"rank_by":["attr","ANN",[0.5]],"rerank_by":{"attribute":"attribute","model":"model","query":"query"},"top_k":3,"vector_encoding":"float"})))
+        .and(body_json(json!({"aggregate_by":{"key":["Count"]},"compute_attributes":{"key":["Embed","value",{}]},"consistency":{"level":"strong"},"distance_metric":"cosine_distance","exclude_attributes":["string"],"filters":["attr","Eq","value"],"group_by":["string"],"include_attributes":true,"limit":3,"offset":3,"rank_by":["attr","ANN",[0.5]],"rerank_by":{"attribute":"attribute","model":"model","query":"query"},"top_k":3,"vector_encoding":"float"})))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({"billing":{"billable_logical_bytes_queried":3,"billable_logical_bytes_returned":4},"performance":{"approx_namespace_size":3,"cache_hit_ratio":0.25,"cache_temperature":"cache_temperature","exhaustive_search_count":6,"query_execution_ms":7,"server_total_ms":8,"embedding_ms":9,"embedding_tokens":10},"aggregation_groups":[{"key":"value"}],"aggregations":{"key":"value"},"rows":[{"id":3}]})))
         .mount(&server)
         .await;
@@ -287,7 +286,6 @@ async fn namespaces_query() {
         .group_by([GroupBy::attr("string")])
         .include_attributes(true)
         .limit(3)
-        .max_distance(0.5)
         .offset(3)
         .rank_by(RankBy::ann("attr", [0.5]))
         .rerank_by(RerankModelParams::new("model", "attribute", "query"))

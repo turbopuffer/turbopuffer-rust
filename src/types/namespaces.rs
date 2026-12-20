@@ -3808,6 +3808,9 @@ impl From<Limit> for QueryLimit {
 pub struct Limit {
     /// Limits the total number of documents returned.
     pub total: u64,
+    /// Maximum vector distance for returned results (inclusive). Only for vector `rank_by`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_distance: Option<f64>,
     /// Limits the number of documents with the same value for a set of attributes (the "limit key")
     /// that can appear in the results.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3819,8 +3822,15 @@ impl Limit {
     pub fn new(total: u64) -> Self {
         Self {
             total,
+            max_distance: Default::default(),
             per: Default::default(),
         }
+    }
+
+    /// Maximum vector distance for returned results (inclusive). Only for vector `rank_by`.
+    pub fn max_distance(mut self, max_distance: f64) -> Self {
+        self.max_distance = Some(max_distance);
+        self
     }
 
     /// Limits the number of documents with the same value for a set of attributes (the "limit key")
@@ -4783,9 +4793,6 @@ pub struct Query {
     /// candidates to retrieve before reranking.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<QueryLimit>,
-    /// Maximum vector distance for returned results (inclusive). Only for vector `rank_by`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub max_distance: Option<f64>,
     /// Number of documents to skip before returning results. Supported only in v2 queries with an
     /// explicit `rank_by` and `top_k` or `limit`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4893,12 +4900,6 @@ impl Query {
     /// retrieve before reranking.
     pub fn limit(mut self, limit: impl Into<QueryLimit>) -> Self {
         self.limit = Some(limit.into());
-        self
-    }
-
-    /// Maximum vector distance for returned results (inclusive). Only for vector `rank_by`.
-    pub fn max_distance(mut self, max_distance: f64) -> Self {
-        self.max_distance = Some(max_distance);
         self
     }
 
