@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.3.0](https://github.com/turbopuffer/turbopuffer-rust/compare/v0.2.0...v0.3.0) (2026-12-21)
+
+
+### Features
+
+* docs: add an error responses page ([667fe76](https://github.com/turbopuffer/turbopuffer-rust/commit/667fe76a4dcc6f1daafa1d11594c8613b1aa2128))
+* spec: add order_by as an alias of rank_by ([493397d](https://github.com/turbopuffer/turbopuffer-rust/commit/493397d98564c1f362f280054520874ae69deeb6))
+* tpuf-engine: report percentage progress in `copy_from_namespace` ([b441ab2](https://github.com/turbopuffer/turbopuffer-rust/commit/b441ab2126c66e5bc7006cd59abb44049328bafd))
+
 ## [0.2.0](https://github.com/turbopuffer/turbopuffer-rust/compare/v0.1.0...v0.2.0) (2026-12-15)
 
 
