@@ -146,6 +146,83 @@ pub struct WritePerformance {
     pub embedding_tokens: Option<u64>,
 }
 
+/// The response to a request to cancel an asynchronous operation.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+#[allow(clippy::large_enum_variant)]
+pub enum OperationCancellation {
+    /// The original operation token. Use it to poll for the final result.
+    #[serde(rename = "token")]
+    Accepted(String),
+    /// The operation may have succeeded, failed, or been canceled.
+    #[serde(rename = "status")]
+    Finished(OperationCancellationFinished),
+}
+
+impl From<String> for OperationCancellation {
+    fn from(value: String) -> Self {
+        Self::Accepted(value)
+    }
+}
+
+impl From<&str> for OperationCancellation {
+    fn from(value: &str) -> Self {
+        Self::Accepted(value.to_owned())
+    }
+}
+
+impl From<OperationCancellationFinished> for OperationCancellation {
+    fn from(value: OperationCancellationFinished) -> Self {
+        Self::Finished(value)
+    }
+}
+
+/// The operation may have succeeded, failed, or been canceled.
+///
+/// Converts from strings with [`From`], mapping values this version of the SDK doesn't know about to
+/// [`OperationCancellationFinished::Other`].
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[non_exhaustive]
+pub enum OperationCancellationFinished {
+    /// `OK`
+    #[serde(rename = "OK")]
+    Ok,
+    /// A value not known to this version of the SDK.
+    #[serde(untagged)]
+    Other(String),
+}
+
+impl OperationCancellationFinished {
+    /// The value's representation in the API.
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::Ok => "OK",
+            Self::Other(value) => value,
+        }
+    }
+}
+
+impl std::fmt::Display for OperationCancellationFinished {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl From<&str> for OperationCancellationFinished {
+    fn from(value: &str) -> Self {
+        match value {
+            "OK" => Self::Ok,
+            other => Self::Other(other.to_owned()),
+        }
+    }
+}
+
+impl From<String> for OperationCancellationFinished {
+    fn from(value: String) -> Self {
+        Self::from(value.as_str())
+    }
+}
+
 /// The encryption configuration for a namespace.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "mode")]
