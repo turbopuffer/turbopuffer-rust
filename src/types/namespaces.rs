@@ -154,7 +154,7 @@ pub enum OperationCancellation {
     /// The original operation token. Use it to poll for the final result.
     #[serde(rename = "token")]
     Accepted(String),
-    /// The operation may have succeeded, failed, or been cancelled.
+    /// The operation may have succeeded, failed, or been canceled.
     #[serde(rename = "status")]
     Finished(OperationCancellationFinished),
 }
@@ -177,7 +177,7 @@ impl From<OperationCancellationFinished> for OperationCancellation {
     }
 }
 
-/// The operation may have succeeded, failed, or been cancelled.
+/// The operation may have succeeded, failed, or been canceled.
 ///
 /// Converts from strings with [`From`], mapping values this version of the SDK doesn't know about to
 /// [`OperationCancellationFinished::Other`].
