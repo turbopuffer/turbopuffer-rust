@@ -18,7 +18,9 @@
 use std::time::Duration;
 
 use bytes::Bytes;
-use reqwest::header::{CONTENT_ENCODING, CONTENT_LENGTH, HeaderMap, LOCATION};
+use reqwest::header::{
+    CONTENT_ENCODING, CONTENT_LENGTH, CONTENT_TYPE, HeaderMap, LOCATION, TRANSFER_ENCODING,
+};
 use reqwest::{Response, StatusCode, Url};
 use serde::Deserialize;
 use serde_json::Value;
@@ -80,7 +82,9 @@ impl Client {
         response: Response,
         observation: &mut Observation,
     ) -> Result<Bytes> {
-        let location = location(&response);
+        // Polls carry the request's credentials, so they only go where the request was sent. If the request was
+        // redirected to another origin, the redirect dropped them, and polls there mustn't send them again.
+        let location = location(&response, &self.url(request));
         let body = self.read_accepted_body(response, observation).await?;
         let location = location.map_err(|message| Error::Decode {
             source: serde::de::Error::custom(message),
@@ -93,7 +97,21 @@ impl Client {
             .max_retries
             .unwrap_or(self.inner.max_retries);
         let mut headers = self.inner.headers.clone();
+        // Polls carry the request's headers like the request did, e.g. a per-request API key. (A request with
+        // invalid headers fails before it's sent, so it never gets this far.)
+        let (overrides, _) = request.header_overrides();
+        headers.extend(overrides);
         headers.remove(PREFER);
+        // Polls have no body, so they leave out headers that describe the request's. A poll with the request's
+        // `content-length` would wait for a body that never comes.
+        for name in [
+            CONTENT_LENGTH,
+            CONTENT_TYPE,
+            CONTENT_ENCODING,
+            TRANSFER_ENCODING,
+        ] {
+            headers.remove(name);
+        }
 
         let wait = self.poll_until_finished(&location, &headers, max_retries);
         match tokio::time::timeout(timeout, wait).await {
@@ -233,8 +251,9 @@ fn percent_decode(segment: &str) -> String {
 }
 
 /// The URL to poll for the operation, which must have the same origin as the request so that the API key isn't
-/// sent anywhere else.
-fn location(response: &Response) -> Result<Url, String> {
+/// sent anywhere else. That's the origin the request was sent to, not the response's, which differs when the
+/// request was redirected.
+fn location(response: &Response, request_url: &Url) -> Result<Url, String> {
     let raw = response
         .headers()
         .get(LOCATION)
@@ -248,7 +267,7 @@ fn location(response: &Response) -> Result<Url, String> {
         .url()
         .join(raw)
         .map_err(|_| format!("malformed `location` header: {raw:?}"))?;
-    if location.origin() != response.url().origin() {
+    if location.origin() != request_url.origin() {
         return Err(format!(
             "`location` header has a different origin than the request: {raw:?}"
         ));
@@ -424,6 +443,117 @@ mod tests {
         // Polls carry the client's headers, but don't ask to respond asynchronously.
         assert!(polls[0].headers.contains_key("x-stainless-lang"));
         assert!(!polls[0].headers.contains_key("prefer"));
+    }
+
+    #[tokio::test]
+    async fn polls_carry_the_requests_headers() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(accepted(OPERATION))
+            .mount(&server)
+            .await;
+        mount_operation(
+            &server,
+            &[json!({
+                "status": "finished",
+                "result": { "success": { "status": "OK", "message": "namespace copied" } },
+            })],
+        )
+        .await;
+
+        let mut client = Client::for_tests(&server.uri());
+        std::sync::Arc::get_mut(&mut client.inner)
+            .expect("the client isn't shared yet")
+            .headers
+            .insert("authorization", "Bearer default-key".parse().unwrap());
+        let request = copy_request()
+            .header("x-endpoint", "endpoint-value")
+            .options(RequestOptions {
+                headers: vec![("authorization".to_owned(), "Bearer scoped-key".to_owned())],
+                ..Default::default()
+            });
+        client.execute::<Value>(request).await.unwrap();
+
+        let polls = server.received_requests().await.unwrap();
+        let polls: Vec<_> = polls.iter().filter(|r| r.method == "GET").collect();
+        assert_eq!(polls.len(), 1);
+        // A per-request API key replaces the client's, like it did for the request.
+        let authorization: Vec<_> = polls[0].headers.get_all("authorization").iter().collect();
+        assert_eq!(authorization, ["Bearer scoped-key"]);
+        assert_eq!(polls[0].headers["x-endpoint"], "endpoint-value");
+        assert!(polls[0].headers.contains_key("x-stainless-lang"));
+        assert!(!polls[0].headers.contains_key("prefer"));
+    }
+
+    #[tokio::test]
+    async fn polls_leave_out_the_requests_body_headers() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(accepted(OPERATION))
+            .mount(&server)
+            .await;
+        mount_operation(
+            &server,
+            &[json!({
+                "status": "finished",
+                "result": { "success": { "status": "OK", "message": "namespace copied" } },
+            })],
+        )
+        .await;
+
+        let client = Client::for_tests(&server.uri());
+        let request = copy_request();
+        let length = request.body.as_ref().unwrap().len();
+        // Polls have no body, so a poll that said it had one would wait for it until it timed out.
+        let request = request
+            .header("content-length", length.to_string())
+            .header("content-type", "application/json");
+        client.execute::<Value>(request).await.unwrap();
+
+        let polls = server.received_requests().await.unwrap();
+        let polls: Vec<_> = polls.iter().filter(|r| r.method == "GET").collect();
+        assert_eq!(polls.len(), 1);
+        assert!(!polls[0].headers.contains_key("content-type"));
+    }
+
+    #[tokio::test]
+    async fn rejects_locations_on_origins_requests_were_redirected_to() {
+        let server = MockServer::start().await;
+        let elsewhere = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(
+                ResponseTemplate::new(307)
+                    .insert_header("location", format!("{}/v2/namespaces/ns", elsewhere.uri())),
+            )
+            .mount(&server)
+            .await;
+        // The redirect loses the request's API key, so the operation's location must not get it back.
+        Mock::given(method("POST"))
+            .respond_with(accepted(OPERATION))
+            .mount(&elsewhere)
+            .await;
+        Mock::given(header_exists("authorization"))
+            .respond_with(ResponseTemplate::new(200))
+            .expect(0)
+            .mount(&elsewhere)
+            .await;
+
+        let mut client = Client::for_tests(&server.uri());
+        std::sync::Arc::get_mut(&mut client.inner)
+            .expect("the client isn't shared yet")
+            .headers
+            .insert("authorization", "Bearer default-key".parse().unwrap());
+        let request = copy_request().options(RequestOptions {
+            headers: vec![("authorization".to_owned(), "Bearer scoped-key".to_owned())],
+            ..Default::default()
+        });
+        let err = client.execute::<Value>(request).await.unwrap_err();
+        assert!(
+            matches!(&err, Error::Decode { source, .. } if source.to_string().contains("different origin")),
+            "{err:?}"
+        );
+        let received = elsewhere.received_requests().await.unwrap();
+        assert!(received.iter().all(|r| r.method == "POST"), "{received:?}");
     }
 
     #[tokio::test]
